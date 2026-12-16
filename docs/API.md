@@ -42,7 +42,7 @@ All failures use this envelope:
 | `formatting` | Boolean | `true` |
 | `comment_mode` | `keep`, `shorten`, `remove` | `shorten` |
 
-Legacy booleans `comments` (shorten/keep) and `structure` (formatting) apply only if the corresponding new field is absent. Remove applies to ordinary comments. The service keeps recognized notices and tool directives. Uploaded code is never run by this endpoint.
+Legacy booleans `comments` (shorten/keep) and `structure` (formatting) apply only if the corresponding new field is absent. Shorten drops a standalone comment line when it restates a recognized adjacent statement, and strips template prefixes from other eligible comments. It preserves line positions for recognized source-location constructs. Remove applies to ordinary comments. The service keeps recognized notices and tool directives. Uploaded code is never run by this endpoint.
 
 The response uses `Content-Disposition: attachment` with the UTF-8 basename, `Cache-Control: no-store` and either `application/zip` or `application/octet-stream`. All files retain their original names. Treat the body as binary.
 
@@ -54,6 +54,7 @@ The response uses `Content-Disposition: attachment` with the UTF-8 basename, `Ca
 | `X-Changed-Files`, `X-Skipped-Files` | Modified files and files passed through without processing. Subtract both from the total for files checked with no changes. |
 | `X-Renamed-Symbols`, `X-Edited-Comments`, `X-Spacing-Edits` | Counts of applied edits, aggregated for ZIP |
 | `X-Rewrite-Reason` | Single-file fallback reason, if any. Values include `unsupported`, `limit`, `encoding`, `directive`, `syntax` and `validation`. |
+| `X-Removed-Lines` | Original 1-based line numbers removed entirely, comma-separated. Limited to the first 301 deletions for the 300-row preview. Empty for ZIP responses. |
 | `X-Source-Encoding` | Detected encoding for single-file comparison when available |
 
 The parser limits tree size, depth and parse time. Each archive has a processing budget of 200 sources and 4 MiB of source bytes. Nested archives and assets pass through. Broken, encrypted, unsafe, duplicate or unsupported ZIP members fail the upload with 400. Upload, entry count and expanded-size limit failures return 413. Invalid settings and missing source files return 422.

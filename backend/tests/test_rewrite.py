@@ -142,19 +142,19 @@ def test_reject_overly_deep_or_damaged_members(client):
         (
             "演示.cpp",
             b"// Step 1: Add values\r\nint add(int a,int b){int final_result=a+b;return final_result;}\r\n",
-            b"// Add values\r\nint add(int a, int b) { int ans = a + b; return ans; }\r\n",
+            b"int add(int a, int b) { int ans = a + b; return ans; }\r\n",
         ),
         (
             "a.PY",
             b"\xef\xbb\xbfdef f(x):\r\n    # Step 1: Add one\r\n    final_result=x+1\r\n    return final_result\r\n",
-            b"\xef\xbb\xbfdef f(x):\r\n    # Add one\r\n    ans = x + 1\r\n    return ans\r\n",
+            b"\xef\xbb\xbfdef f(x):\r\n    ans = x + 1\r\n    return ans\r\n",
         ),
         (
             "top.v",
             b"module top(input a,b,output y);\n// Step 1: XOR\nassign y=a^b;\nendmodule\n",
-            b"module top(input a, b, output y);\n// XOR\nassign y = a ^ b;\nendmodule\n",
+            b"module top(input a, b, output y);\nassign y = a ^ b;\nendmodule\n",
         ),
-        ("中文.py", "# 步骤 1：求和\nx=1+2\n".encode("gbk"), "# 求和\nx = 1 + 2\n".encode("gbk")),
+        ("中文.py", "# 步骤 1：求和\nx=1+2\n".encode("gbk"), "x = 1 + 2\n".encode("gbk")),
     ],
 )
 def test_rewrites_are_stable_and_round_trip(client, name, original, expected):
@@ -373,3 +373,99 @@ def test_avoid_splitting_cpp_macro_argument_content(client):
 def test_comment_templates_and_normal_explanation(client):
     data = "# 这个函数用于计算总和\n# 防止溢出，先转成整数\nx = 2\n".encode()
     assert upload(client, "demo.py", data).content == data.replace("这个函数用于".encode(), b"")
+
+
+@pytest.mark.parametrize(
+    ("name", "original", "expected", "lines"),
+    [
+        (
+            "sum.cpp",
+            "int add(int a,int b) {\n    // 步骤 1：计算两数之和\n    int ans = a+b;\n    // 返回结果\n    return ans;\n}\n",
+            "int add(int a,int b) {\n    int ans = a+b;\n    return ans;\n}\n",
+            "2,4",
+        ),
+        (
+            "sum.py",
+            "def add(a, b):\r\n    # 计算两个数的和。\r\n    return a+b\r\n",
+            "def add(a, b):\r\n    return a+b\r\n",
+            "2",
+        ),
+        (
+            "sum.py",
+            "# Calculate the sum of two numbers\ndef add(a,b):\n    return a + b\n",
+            "def add(a,b):\n    return a + b\n",
+            "1",
+        ),
+        (
+            "sum.cpp",
+            "int sum(int a,int b) { return a+b; /* add two numbers */ }",
+            "int sum(int a,int b) { return a+b; }",
+            "",
+        ),
+        (
+            "sum.py",
+            "result = x + y   # 两数相加\nprint(result)  # 输出结果\n",
+            "result = x + y\nprint(result)\n",
+            "",
+        ),
+        (
+            "sum.v",
+            "module add(input a,b,output y);\n// 计算 a 和 b 的和\nassign y=a+b;\nendmodule\n",
+            "module add(input a,b,output y);\nassign y=a+b;\nendmodule\n",
+            "2",
+        ),
+        ("count.py", "# 初始化计数器\ncount = 0\ncount += 1 # 计数器加一\n", "count = 0\ncount += 1\n", "1"),
+        ("sum.cpp", "// 求和\nint n=a+b;\nint line=__LINE__;\n", "\nint n=a+b;\nint line=__LINE__;\n", ""),
+    ],
+)
+def test_drop_only_redundant_comments(client, name, original, expected, lines):
+    result = upload(client, name, original.encode(), formatting=False, naming=False)
+    assert result.content == expected.encode()
+    assert result.headers.get("x-removed-lines", "") == lines
+    assert int(result.headers["x-edited-comments"]) >= 1
+    assert (
+        upload(client, name, original.encode(), formatting=False, naming=False, comment_mode="keep").content
+        == original.encode()
+    )
+    assert upload(client, name, result.content, formatting=False, naming=False).content == result.content
+
+
+@pytest.mark.parametrize(
+    ("name", "source"),
+    [
+        ("sum.py", "# 计算两数之和\nx = a - b\n"),
+        ("sum.py", "# 计算两数之和\nx = reduce(add, values, 0)\n"),
+        ("sum.py", "# 计算两数之和，先转成整型避免溢出\nx = a + b\n"),
+        ("sum.py", "# 计算 a 和 b 的和\nx = m + n\n"),
+        ("sum.py", "s = '# 计算两数之和'\n# 计算两数之和\n\nx = a + b\n"),
+        ("sum.py", "# 初始化计数器\nmax_retries = 0\n"),
+        ("sum.py", "# 求和\ndef update(a,b):\n    x = a+b\n    log(x)\n    return x\n"),
+        ("sum.cpp", "// SPDX-License-Identifier: MIT\n// 计算两数之和\nint x=a+b;\n"),
+        ("sum.cpp", "/// 计算两数之和\nint add(int a,int b){return a+b;}\n"),
+        ("sum.v", "module top(input a,b,output y);\n// 保留进位\nassign y=a+b;\nendmodule"),
+        (
+            "sum.v",
+            "module top(input a,b,output y);\n// synthesis translate_off\nassign y=a+b;\n// synthesis translate_on\nendmodule",
+        ),
+    ],
+)
+def test_keep_explanations_or_mismatched_context(client, name, source):
+    response = upload(client, name, source.encode(), formatting=False, naming=False)
+    assert response.content == source.encode()
+    assert response.headers["x-edited-comments"] == "0"
+
+
+def test_zip_prunes_simple_comments_in_each_language(client):
+    src = {
+        "sum.py": "# 计算两数之和\nx=a+b\n",
+        "sum.cpp": "int add(int a,int b){\n// 计算两数之和\nreturn a+b;\n}\n",
+        "sum.v": "module top(input a,b,output y);\n// 计算两数之和\nassign y=a+b;\nendmodule\n",
+    }
+    archive = bundle(list(src.items()) + [("note.txt", "// 计算两数之和")])
+    response = upload(client, "example.zip", archive, formatting=False)
+    assert response.headers["x-edited-comments"] == "3"
+    assert not response.headers.get("x-removed-lines")
+    with zipfile.ZipFile(io.BytesIO(response.content)) as z:
+        for name in src:
+            assert "计算两数之和" not in z.read(name).decode()
+        assert z.read("note.txt").decode() == "// 计算两数之和"

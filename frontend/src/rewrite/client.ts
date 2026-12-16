@@ -77,6 +77,7 @@ export async function submitFile(file: File, options: Options, signal: AbortSign
     count, changed, skipped, blob,
     reason: response.headers.get('X-Rewrite-Reason') || '',
     encoding: response.headers.get('X-Source-Encoding') || 'utf-8',
+    removedLines: response.headers.get('X-Removed-Lines')?.split(',').map(Number) ?? [],
     renamed: Number(response.headers.get('X-Renamed-Symbols')),
     comments: Number(response.headers.get('X-Edited-Comments')),
     spacing: Number(response.headers.get('X-Spacing-Edits')),

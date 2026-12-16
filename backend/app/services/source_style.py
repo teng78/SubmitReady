@@ -13,6 +13,7 @@ import tree_sitter_python
 import tree_sitter_verilog
 from tree_sitter import Language, Node, Parser
 
+from app.services.comment_context import repeats_statement
 from app.services.naming import local_edits
 
 LANGUAGES = {
@@ -44,6 +45,7 @@ class Styled:
     renamed: int = 0
     comments: int = 0
     spacing: int = 0
+    removed_lines: tuple[int, ...] = ()
 
 
 class UnsafeEdit(Exception):
@@ -145,7 +147,7 @@ _STEP = re.compile(
 )
 
 
-def _comment(raw: bytes, mode: str) -> bytes:
+def _comment(raw: bytes, mode: str, data: bytes, tokens: list[Node], index: int) -> bytes:
     if mode == "keep" or raw.startswith((b"#!", b"//!", b"/*!")) or raw.rstrip().endswith(b"\\"):
         return raw
     text = raw.decode("utf-8")
@@ -154,12 +156,14 @@ def _comment(raw: bytes, mode: str) -> bytes:
     if mode == "remove":
         # A C-style comment can be the only separator between identifiers.
         return b"".join(re.findall(rb"\r\n|\n", raw))
-    if "\n" in text:
+    if "\n" in text or raw.startswith((b"///", b"/**", b"##")):
         return raw
     marker = "#" if text.startswith("#") else text[:2]
     end = " */" if marker == "/*" else ""
     body = text[len(marker) : -2 if end else None].strip()
     brief = _STEP.sub("", body).strip()
+    if repeats_statement(brief, data, tokens, index):
+        return b""
     if not brief or brief == body:
         return raw
     return (marker + " " + brief + end).encode()
@@ -289,7 +293,7 @@ def _license_blocks(data: bytes, tokens: list[Node]) -> set[int]:
 
 def _edit(
     data: bytes, tokens: list[Node], lang: str, options: Options
-) -> tuple[bytes, dict[int, bytes], int, int]:
+) -> tuple[bytes, dict[int, bytes], int, int, tuple[int, ...]]:
     names = {}
     if options.naming and options.strength != "light":
         names = local_edits(tokens, data, lang, options.strength == "deep")
@@ -298,7 +302,13 @@ def _edit(
     last = 0
     previous: Node | None = None
     comments = spacing = 0
-    for node in tokens:
+    removed: list[int] = []
+    # Removing entire lines changes source locations. Leave placeholders for line-sensitive code.
+    compact = options.comment_mode == "shorten" and not re.search(
+        rb"__LINE__|__builtin_LINE|source_location|#\s*line\b|\x60line\b|inspect\.|f_lineno|co_firstlineno",
+        data,
+    )
+    for index, node in enumerate(tokens):
         start, end = node.start_byte, node.end_byte
         # Some grammars include CR, but not LF, in a line comment token.
         if node.type == "comment" and data[end - 1 : end + 1] == b"\r\n":
@@ -306,18 +316,32 @@ def _edit(
         raw = data[start:end]
         gap = data[last:start]
         if options.formatting and options.strength == "deep" and node.type != "comment":
-            aligned = _indent(gap, node, lang)
+            if last and data[last - 1 : last] == b"\n" and b"\n" not in gap:
+                aligned = _indent(b"\n" + gap, node, lang)[1:]
+            else:
+                aligned = _indent(gap, node, lang)
             spacing += int(aligned != gap)
             gap = aligned
         value = names.get(start, raw)
         if node.type == "comment":
-            value = raw if start in protected else _comment(raw, options.comment_mode)
+            value = raw if start in protected else _comment(raw, options.comment_mode, data, tokens, index)
             if value != raw:
                 comments += 1
             if not value:
-                if data[end : end + 1] in {b"", b"\n", b"\r"}:
+                suffix = re.compile(rb"[ \t]*\r?\n").match(data, end)
+                if (
+                    compact
+                    and suffix
+                    and node.start_point.column <= len(gap)
+                    and not data[start - node.start_point.column : start].strip()
+                ):
+                    # Remove the indentation and exactly one newline, preserving CRLF and unrelated blank lines.
+                    removed.append(node.start_point.row + 1)
                     gap = gap.rstrip(b" \t")
-                elif not gap and data[end : end + 1] not in {b" ", b"\t"}:
+                    end = suffix.end()
+                elif data[end : end + 1] in {b"", b"\n", b"\r", b" ", b"\t"}:
+                    gap = gap.rstrip(b" \t")
+                elif not gap:
                     value = b" "
         elif options.formatting and previous and previous.type != "comment" and not gap.strip(b" \t"):
             if _needs_gap(previous, node, options.strength == "light") and gap != b" ":
@@ -328,7 +352,7 @@ def _edit(
         last = end
         previous = node
     out.extend(data[last:])
-    return bytes(out), names, comments, spacing
+    return bytes(out), names, comments, spacing, tuple(removed)
 
 
 def style_source(raw: bytes, suffix: str, options: Options) -> Styled:
@@ -348,7 +372,7 @@ def style_source(raw: bytes, suffix: str, options: Options) -> Styled:
             raise UnsafeEdit("directive")
         parser = Parser(LANGUAGES[lang], timeout_micros=250_000)
         tokens, shape = _inspect(parser, data, lang)
-        output, names, comments, spacing = _edit(data, tokens, lang, options)
+        output, names, comments, spacing, removed_lines = _edit(data, tokens, lang, options)
         if output == data:
             return Styled(raw, encoding=codec)
         revised, after = _inspect(parser, output, lang)
@@ -364,6 +388,7 @@ def style_source(raw: bytes, suffix: str, options: Options) -> Styled:
             renamed=len(set(names.values())),
             comments=comments,
             spacing=spacing,
+            removed_lines=removed_lines,
         )
     except UnsafeEdit as exc:
         return Styled(raw, str(exc))

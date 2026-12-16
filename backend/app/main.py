@@ -125,6 +125,8 @@ def create_app(
                 "X-Spacing-Edits": str(result.spacing),
                 "X-Rewrite-Reason": result.reason,
                 "X-Source-Encoding": result.encoding,
+                # Bound header size to the first 300 preview rows plus one overflow marker.
+                "X-Removed-Lines": ",".join(map(str, result.removed_lines[:301])),
             },
         )
 

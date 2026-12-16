@@ -312,7 +312,7 @@
 .cs-lines > div { width: max-content; min-width: 100%; margin-bottom: 9px; }
 .cs-lines pre { display: flex; margin: 0; padding: 6px 16px 6px 0; font: 14px/1.65 Consolas, monospace; tab-size: 4; }
 .cs-lines pre:first-child { background: #fa46691a; }
-.cs-lines pre:last-child { background: #21c0981e; }
+.cs-lines pre + pre { background: #21c0981e; }
 .cs-lines span { user-select: none; color: var(--cs-muted); text-align: right; width: 84px; margin-right: 18px; }
 @media (max-width: 500px) {
   .cs-fileicon { width: 60px; height: 60px; margin-bottom: 8px; border-radius: 16px; }

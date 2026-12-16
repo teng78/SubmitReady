@@ -41,6 +41,7 @@ class Report:
     spacing: int = 0
     reason: str = ""
     encoding: str = ""
+    removed_lines: tuple[int, ...] = ()
 
     def record(self, styled: Styled, changed: bool) -> None:
         self.code_files += 1
@@ -52,6 +53,7 @@ class Report:
         if not self.archive:
             self.reason = styled.reason
             self.encoding = styled.encoding
+            self.removed_lines = styled.removed_lines
 
 
 def _looks_like_source(sample: bytes) -> bool:

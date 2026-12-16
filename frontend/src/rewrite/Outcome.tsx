@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, FileDiff, Info, X } from 'lucide-react'
 import type { Result } from './client'
+import { changedRows, previewLimit, type Change } from './compare'
 
 const reasons: Record<string, string> = {
   unsupported: '该语言暂不支持改写，已保留原文',
@@ -12,19 +13,12 @@ const reasons: Record<string, string> = {
 }
 
 type Props = { file: File; result: Result }
-type Change = { line: number; before: string; after: string }
 
 async function compare({ file, result }: Props) {
   const decoder = new TextDecoder(result.encoding, { fatal: true })
-  const read = async (data: Blob) => decoder.decode(await data.arrayBuffer()).split(/\r?\n/)
+  const read = async (data: Blob) => decoder.decode(await data.arrayBuffer())
   const [before, after] = await Promise.all([read(file), read(result.blob)])
-  const changes: Change[] = []
-  for (let i = 0; i < Math.max(before.length, after.length); i++) {
-    if (before[i] !== after[i]) {
-      changes.push({ line: i + 1, before: before[i] ?? '', after: after[i] ?? '' })
-    }
-  }
-  return changes
+  return changedRows(before, after, result.removedLines)
 }
 
 function Diff({ file, result, close }: Props & { close: () => void }) {
@@ -49,11 +43,11 @@ function Diff({ file, result, close }: Props & { close: () => void }) {
       <p>{file.name} · {result.renamed} 个变量 · {result.comments} 处注释 · {result.spacing} 处排版</p>
       {failed ? <p role="alert">浏览器无法预览此编码，请下载后查看。</p> :
         !changes ? <p>正在读取改动…</p> : <>
-          <p>共 {changes.length} 行改动{changes.length > 300 && '，仅展示前 300 行'}。红色为原文，绿色为改写结果。</p>
+          <p>{changes.length > previewLimit ? '仅展示前 300 行改动' : '共 ' + changes.length + ' 行改动'}。红色为原文，绿色为改写结果。</p>
           <div className="cs-lines" tabIndex={0}>
-            {changes.slice(0, 300).map(row => <div key={row.line}>
+            {changes.slice(0, previewLimit).map(row => <div key={row.line}>
               <pre><span>{row.line} −</span>{row.before}</pre>
-              <pre><span>{row.line} +</span>{row.after}</pre>
+              {row.revisedLine !== undefined && <pre><span>{row.revisedLine} +</span>{row.after}</pre>}
             </div>)}
           </div>
         </>}
