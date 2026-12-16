@@ -13,6 +13,7 @@ SubmitReady 自身采用 MIT License。下表列出源代码直接声明的主�
 | python-multipart | 上传表单解析 | Apache-2.0 |
 | React / React DOM | Web UI | MIT |
 | React Router | 前端路由 | MIT |
+| lucide-react | 工作台图标 | [ISC / MIT](../frontend/public/lucide-LICENSE.txt) |
 | Vite | 前端构建 | MIT |
 | TypeScript | 类型检查和编译 | Apache-2.0 |
 | Vitest | 前端测试 | MIT |

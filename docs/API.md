@@ -14,6 +14,8 @@ All failures use this envelope:
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/health` | Liveness and version information |
+| GET | `/api/rewrite/formats` | Accepted file extensions and upload limit in bytes |
+| POST | `/api/rewrite` | Validate one upload and return the original attachment in preview mode |
 | GET | `/api/rules` | List built-in and imported rules |
 | POST | `/api/rules` | Upload and strictly validate a YAML rule |
 | GET | `/api/rules/template` | Download a schema-version-1 template |
@@ -26,7 +28,31 @@ All failures use this envelope:
 | GET | `/api/runs/{id}/export.md` | Download Markdown report |
 | POST | `/api/runs/{id}/explanation` | Request one auxiliary explanation |
 
-The upload must be a ZIP and defaults to a 20 MiB request limit. Rule commands cannot be supplied in
+## CodeShift preview
+
+`GET /api/rewrite/formats` returns `extensions` (lowercase suffixes including dots) and `max_bytes`. The default limit is 20 MiB.
+
+`POST /api/rewrite` accepts multipart form data.
+
+| Field | Values | Default |
+|---|---|---|
+| `file` | Single source file or standard ZIP | Required |
+| `strength` | `light`, `standard`, `deep` | `standard` |
+| `naming` | Boolean | `true` |
+| `comments` | Boolean | `true` |
+| `structure` | Boolean | `false` |
+
+The preview validates these settings without applying edits. No code is run, no model is contacted and no report or project workspace is saved. ZIP validation checks paths, duplicates, regular files, compression method (store or Deflate), CRCs, entry count and declared expanded size. Nested ZIPs remain opaque. Counts use file extensions and a text sample, without parsing syntax.
+
+A successful response is a byte-for-byte copy of the upload with `Content-Disposition: attachment` and the percent-encoded UTF-8 basename. The MIME type is `application/zip` for archives and `application/octet-stream` otherwise. Headers include `X-Rewrite-Mode: preview`, `X-Code-Files` (number of recognized nonempty source files), and `Cache-Control: no-store`. Expect 400 for broken or unsafe ZIPs, 413 for size or count limits and 422 for unsupported inputs, invalid options or missing code.
+
+```bash
+curl -f -F file=@example.cpp -F strength=standard http://127.0.0.1:8000/api/rewrite -o preview.cpp
+```
+
+## Original submission checks
+
+The `/api/runs` upload must be a ZIP and defaults to a 20 MiB request limit. Rule commands cannot be supplied in
 the run request; only an already validated `rule_id` is accepted. IDs are UUIDs. A repeated ZIP creates
 a new ID while retaining its content hash for comparison.
 
