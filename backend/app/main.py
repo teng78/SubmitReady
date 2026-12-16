@@ -5,6 +5,8 @@ import tempfile
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -17,6 +19,7 @@ from app.services.check_service import CheckService, sha256_file
 from app.services.explanation import ExplanationProvider, TemplateExplanationProvider
 from app.services.extractor import ExtractionError, SafeExtractor
 from app.services.reports import ReportRepository, RunNotFoundError, export_json, export_markdown
+from app.services.rewrite import SUPPORTED_FORMATS, RewriteError, preview_upload
 from app.services.rules import InvalidRuleError, RuleConflictError, RuleNotFoundError, RuleService
 
 
@@ -72,6 +75,36 @@ def create_app(
     @app.get("/api/health")
     def health() -> dict[str, object]:
         return {"status": "ok", "execution_enabled": settings.allow_untrusted_execution, "sandboxed": False}
+
+    @app.get("/api/rewrite/formats")
+    def rewrite_formats() -> dict[str, object]:
+        return {"extensions": SUPPORTED_FORMATS, "max_bytes": settings.max_upload_bytes}
+
+    @app.post("/api/rewrite", response_class=Response)
+    def rewrite(
+        request: Request,
+        file: UploadFile = File(...),
+        strength: Literal["light", "standard", "deep"] = Form("standard"),
+        naming: bool = Form(True),
+        comments: bool = Form(True),
+        structure: bool = Form(False),
+    ) -> Response:
+        """Validate rewrite settings and return the original upload in preview mode."""
+        try:
+            preview = preview_upload(file.filename, file.file, extractor)
+        except RewriteError as exc:
+            return error_response(exc.status, exc.code, str(exc), request)
+        return Response(
+            preview.data,
+            media_type="application/zip" if preview.archive else "application/octet-stream",
+            headers={
+                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(preview.name, safe='')}",
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "X-Code-Files": str(preview.code_files),
+                "X-Rewrite-Mode": "preview",
+            },
+        )
 
     @app.get("/api/rules")
     def list_rules(request: Request):  # type: ignore[no-untyped-def]

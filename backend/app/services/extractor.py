@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 import shutil
 import stat
 import zipfile
@@ -44,29 +43,33 @@ class SafeExtractor:
             shutil.rmtree(workspace, ignore_errors=True)
             raise ExtractionError("INVALID_ZIP", "The ZIP file is damaged or unsupported") from exc
 
+    def validate_entries(self, archive: zipfile.ZipFile) -> list[tuple[zipfile.ZipInfo, PurePosixPath, bool]]:
+        entries = archive.infolist()
+        if len(entries) > self.max_files:
+            raise ExtractionError("TOO_MANY_FILES", "ZIP contains too many entries")
+        if sum(entry.file_size for entry in entries) > self.max_extracted_bytes:
+            raise ExtractionError("EXTRACTED_TOO_LARGE", "Uncompressed content exceeds limit")
+        normalized: dict[str, bool] = {}
+        validated: list[tuple[zipfile.ZipInfo, PurePosixPath, bool]] = []
+        for entry in entries:
+            path, is_dir = self._validate_entry(entry)
+            key = path.as_posix().casefold()
+            if key in normalized:
+                raise ExtractionError("DUPLICATE_ZIP_ENTRY", "ZIP contains duplicate paths")
+            parts = path.parts
+            for index in range(1, len(parts)):
+                prefix = "/".join(parts[:index]).casefold()
+                if prefix in normalized and not normalized[prefix]:
+                    raise ExtractionError("DUPLICATE_ZIP_ENTRY", "File/directory path conflict")
+            if not is_dir and any(existing.startswith(key + "/") for existing in normalized):
+                raise ExtractionError("DUPLICATE_ZIP_ENTRY", "File/directory path conflict")
+            normalized[key] = is_dir
+            validated.append((entry, path, is_dir))
+        return validated
+
     def _extract_validated(self, archive_path: Path, workspace: Path) -> None:
         with zipfile.ZipFile(archive_path) as archive:
-            entries = archive.infolist()
-            if len(entries) > self.max_files:
-                raise ExtractionError("TOO_MANY_FILES", "ZIP contains too many entries")
-            if sum(entry.file_size for entry in entries) > self.max_extracted_bytes:
-                raise ExtractionError("EXTRACTED_TOO_LARGE", "Uncompressed content exceeds limit")
-            normalized: dict[str, bool] = {}
-            validated: list[tuple[zipfile.ZipInfo, PurePosixPath, bool]] = []
-            for entry in entries:
-                path, is_dir = self._validate_entry(entry)
-                key = path.as_posix().casefold()
-                if key in normalized:
-                    raise ExtractionError("DUPLICATE_ZIP_ENTRY", "ZIP contains duplicate paths")
-                parts = path.parts
-                for index in range(1, len(parts)):
-                    prefix = "/".join(parts[:index]).casefold()
-                    if prefix in normalized and not normalized[prefix]:
-                        raise ExtractionError("DUPLICATE_ZIP_ENTRY", "File/directory path conflict")
-                if not is_dir and any(existing.startswith(key + "/") for existing in normalized):
-                    raise ExtractionError("DUPLICATE_ZIP_ENTRY", "File/directory path conflict")
-                normalized[key] = is_dir
-                validated.append((entry, path, is_dir))
+            validated = self.validate_entries(archive)
             written = 0
             root = workspace.resolve()
             for entry, path, is_dir in validated:
@@ -90,7 +93,13 @@ class SafeExtractor:
         is_dir = raw.endswith("/")
         if is_dir:
             raw = raw[:-1]
-        if not raw or "\x00" in raw or raw.startswith(("/", "//")) or re.match(r"^[A-Za-z]:", raw):
+        if (
+            not raw
+            or "\x00" in entry.orig_filename
+            or ":" in raw
+            or raw.startswith("/")
+            or raw.count("/") >= 128
+        ):
             raise ExtractionError("UNSAFE_PATH", "ZIP entry has an unsafe path")
         parts = raw.split("/")
         devices = {
