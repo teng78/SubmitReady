@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap');
 :root { font-family: 'Noto Sans SC', system-ui, sans-serif; color: #172537; background: #f6f2e9; font-synthesis: none; --ink: #13243a; --paper: #fffdf8; --line: #d8d2c5; --muted: #667080; --teal: #168b82; --green: #26805f; --amber: #c27618; --red: #bb4a42; --blue: #28698a; }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
