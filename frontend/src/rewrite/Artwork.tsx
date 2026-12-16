@@ -25,13 +25,5 @@ export function LanguageMarks() {
       <rect x="3" y="3" width="18" height="18" rx="4" fill="#8460dc"/>
       <path d="M7.6 7.8 12 17l4.4-9.2" fill="none" strokeWidth="2.5" stroke="white" strokeLinecap="round" strokeLinejoin="round"/>
     </svg>Verilog</span>
-    <span><svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M16 1c1 4-10 5-4 11M19 5c-7 3-5 5-4 6" stroke="#ed6b41" strokeWidth="1.8" fill="none" strokeLinecap="round" />
-      <path d="M5 13q6 2 13 0M6 16q6 2 10 0M8 19q3 1 7 0M5 20q-6 3 13 2M19 12q5 0 0 4" stroke="#427ab7" strokeWidth="1.5" fill="none" strokeLinecap="round" />
-    </svg>Java</span>
-    <span><svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="2" y="2" width="20" height="20" rx="3" fill="#f9d33d" />
-      <text x="6" y="19" fontWeight="bold" fill="#413612" fontSize="12" fontFamily="Arial">JS</text>
-    </svg>JavaScript</span>
   </div>
 }

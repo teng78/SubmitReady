@@ -48,14 +48,14 @@ def bundle(items):
         ("Main.cs", b"class Main { int x=2; }"),
     ],
 )
-def test_preview_returns_original_name_and_exact_bytes(client, name, data):
-    response = upload(client, name, data, strength="deep", naming=True, comments=False, structure=True)
+def test_all_rules_disabled_returns_original_name_and_bytes(client, name, data):
+    response = upload(client, name, data, strength="deep", naming=False, comments=False, formatting=False)
     assert response.status_code == 200, response.content
     assert response.content == data
     assert response.headers["content-type"] == "application/octet-stream"
     assert response.headers["content-disposition"] == f"attachment; filename*=UTF-8''{quote(name)}"
     assert response.headers["x-code-files"] == "1"
-    assert response.headers["x-rewrite-mode"] == "preview"
+    assert response.headers["x-rewrite-mode"] == "rules"
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["x-content-type-options"] == "nosniff"
 
@@ -73,11 +73,11 @@ def test_archive_retains_paths_metadata_assets_and_bytes(client):
         ("other.zip", b"not scanned"),
     ]
     data = bundle(items)
-    response = upload(client, "作业.zip", data)
+    response = upload(client, "作业.zip", data, formatting=False)
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/zip"
     assert response.headers["x-code-files"] == "2"
-    assert response.headers["x-rewrite-mode"] == "preview"
+    assert response.headers["x-rewrite-mode"] == "rules"
     assert response.content == data
 
 
@@ -134,3 +134,242 @@ def test_reject_overly_deep_or_damaged_members(client):
     damaged = bytearray(bundle([("a.py", b"print(1)")]))
     damaged[36] ^= 1
     assert upload(client, "project.zip", bytes(damaged)).status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("name", "original", "expected"),
+    [
+        (
+            "演示.cpp",
+            b"// Step 1: Add values\r\nint add(int a,int b){int final_result=a+b;return final_result;}\r\n",
+            b"// Add values\r\nint add(int a, int b) { int ans = a + b; return ans; }\r\n",
+        ),
+        (
+            "a.PY",
+            b"\xef\xbb\xbfdef f(x):\r\n    # Step 1: Add one\r\n    final_result=x+1\r\n    return final_result\r\n",
+            b"\xef\xbb\xbfdef f(x):\r\n    # Add one\r\n    ans = x + 1\r\n    return ans\r\n",
+        ),
+        (
+            "top.v",
+            b"module top(input a,b,output y);\n// Step 1: XOR\nassign y=a^b;\nendmodule\n",
+            b"module top(input a, b, output y);\n// XOR\nassign y = a ^ b;\nendmodule\n",
+        ),
+        ("中文.py", "# 步骤 1：求和\nx=1+2\n".encode("gbk"), "# 求和\nx = 1 + 2\n".encode("gbk")),
+    ],
+)
+def test_rewrites_are_stable_and_round_trip(client, name, original, expected):
+    response = upload(client, name, original)
+    assert response.status_code == 200
+    assert response.content == expected
+    assert response.headers["x-changed-files"] == "1"
+    assert response.headers["x-output-size"] == str(len(expected))
+    again = upload(client, name, expected)
+    assert again.content == expected
+    assert again.headers["x-changed-files"] == "0"
+
+
+def test_verilog_tasks_and_ports(client):
+    src = b"""module top(input final_result, output y);
+function automatic integer inc(input integer x);
+  integer temporary_value;
+  begin temporary_value=x+1; inc=temporary_value; end
+endfunction
+assign y=final_result;
+endmodule"""
+    assert upload(client, "top.v", src, formatting=False).content == src.replace(b"temporary_value", b"tmp")
+
+
+def test_comment_policies(client):
+    src = b'#!/usr/bin/python\n# coding: utf-8\n# Step 1: read\ns="# keep"  # inline\nx=1  # noqa\n'
+    assert upload(client, "a.py", src, comment_mode="keep", formatting=False).content == src
+    result = upload(client, "a.py", src, comment_mode="remove", formatting=False).content
+    assert result == src.replace(b"# Step 1: read", b"").replace(b"  # inline", b"")
+    assert upload(client, "a.py", src, comment_mode="bad").status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("name", "src", "expected"),
+    [
+        (
+            "a.cpp",
+            b'// SPDX-License-Identifier: MIT\nint/**/x = 2; // test\nconst char *s=R"(// hello)";',
+            b'// SPDX-License-Identifier: MIT\nint x = 2;\nconst char *s=R"(// hello)";',
+        ),
+        (
+            "top.v",
+            b'\x60timescale 1ns / 1ps\nmodule top;\n// synthesis translate_off\n// test\ninitial $display("// data");\n// synthesis translate_on\nendmodule',
+            b'\x60timescale 1ns / 1ps\nmodule top;\n// synthesis translate_off\n\ninitial $display("// data");\n// synthesis translate_on\nendmodule',
+        ),
+        (
+            "a.py",
+            b'"""# documentation"""\nx = """hello\n# comment\n"""\n# test\n',
+            b'"""# documentation"""\nx = """hello\n# comment\n"""\n\n',
+        ),
+    ],
+)
+def test_remove_only_ordinary_comments(client, name, src, expected):
+    assert upload(client, name, src, comment_mode="remove", formatting=False).content == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "src"),
+    [
+        ("a.py", b"def f(final_result):\n    return final_result\n"),
+        ("a.py", b"def f(ans):\n    final_result=ans+1\n    return final_result\n"),
+        ("a.py", b"def f(x):\n    final_result=x+1\n    return f'{final_result=}'\n"),
+        ("a.py", b"def f(x):\n    final_result=x+1\n    return locals()['final_result']\n"),
+        ("a.py", b"def f(x):\n    final_result=x+1\n    return lambda: final_result\n"),
+        ("a.py", b"def f(x):\n    final_result=x\n    return g(final_result=final_result)\n"),
+        ("a.cpp", b"#define STR(x) #x\nint f(){int final_result=1; return STR(final_result)[0];}"),
+        ("a.cpp", b"int f(){int final_result=1;{int final_result=2;}return final_result;}"),
+        ("a.cpp", b"int final_result=42; int f(){return final_result;}"),
+        ("top.v", b"module top(input a,output final_result);assign final_result=a;endmodule"),
+    ],
+)
+def test_avoid_unsafe_renames(client, name, src):
+    assert upload(client, name, src, formatting=False, strength="deep").content == src
+
+
+def test_profiles_and_overrides(client):
+    data = b"def add(a,b):\n    final_result=a+b\n    return final_result\n"
+    light = upload(client, "x.py", data, strength="light").content
+    assert b"final_result = a+b" in light
+    standard = upload(client, "x.py", data).content
+    assert b"ans = a + b" in standard
+    assert b"final_result = a + b" in upload(client, "x.py", data, naming=False).content
+    data = b"def f(x):\n    custom_score_value=x+1\n    return custom_score_value\n"
+    assert b"custom_score_value" in upload(client, "f.py", data).content
+    assert b"custom_score_value" not in upload(client, "f.py", data, strength="deep").content
+
+
+def test_mixed_zip_preserves_unmodified_members_and_reports(client):
+    script = zipfile.ZipInfo("src/代码.py")
+    script.external_attr = 0o100755 << 16
+    script.comment = b"hello"
+    items = [
+        (script, b"x=1"),
+        ("a.cpp", b"int x=2;"),
+        ("top.v", b"module top; wire a; assign a=1; endmodule"),
+        ("broken.py", b"def f(:"),
+        ("app.js", b"x=1"),
+        ("empty/", b""),
+        ("a.bin", b"\x01\x00"),
+        ("inner.zip", b"hello"),
+    ]
+    response = upload(client, "混合.zip", bundle(items))
+    assert response.status_code == 200
+    assert response.headers["x-code-files"] == "5"
+    assert response.headers["x-changed-files"] == "3"
+    assert response.headers["x-skipped-files"] == "2"
+    with zipfile.ZipFile(io.BytesIO(response.content)) as z:
+        assert z.testzip() is None
+        assert z.comment == b"project"
+        assert z.namelist() == [script.filename] + [name for name, _ in items[1:]]
+        assert z.getinfo(script.filename).comment == script.comment
+        assert z.getinfo(script.filename).external_attr == script.external_attr
+        assert z.read(script.filename) == b"x = 1"
+        assert z.read("a.cpp") == b"int x = 2;"
+        assert b"a = 1" in z.read("top.v")
+        for name, value in items[3:]:
+            assert z.read(name) == value
+
+
+@pytest.mark.parametrize(
+    ("name", "data", "reason"),
+    [
+        ("a.py", b"def bad(:\nx=1", "syntax"),
+        ("a.cpp", b"int main( { int x=1;", "syntax"),
+        ("top.v", b"module top; assign y=; endmodule", "syntax"),
+        ("other.js", b"let a=1;", "unsupported"),
+        pytest.param("huge.py", b"x=2\n" * 140000, "limit", id="huge"),
+    ],
+)
+def test_skips_are_explicit(client, name, data, reason):
+    result = upload(client, name, data)
+    assert result.status_code == 200
+    assert result.content == data
+    assert result.headers["x-rewrite-reason"] == reason
+    assert result.headers["x-skipped-files"] == "1"
+
+
+@pytest.mark.parametrize(
+    ("name", "original", "expected"),
+    [
+        (
+            "main.cpp",
+            b"int f() {\nint n = 2;\nif (n) {\nreturn 1;\n}\nreturn 0;\n}\n",
+            b"int f() {\n    int n = 2;\n    if (n) {\n        return 1;\n    }\n    return 0;\n}\n",
+        ),
+        (
+            "top.v",
+            b"module m(input clk, output reg q);\nalways @(posedge clk) begin\nq<=~q;\nend\nendmodule\n",
+            b"module m(input clk, output reg q);\n  always @(posedge clk) begin\n    q <= ~q;\n  end\nendmodule\n",
+        ),
+        (
+            "f.py",
+            b"def f(x):\n  if x:\n    return 'x=y'\n  return x+1\n",
+            b"def f(x):\n  if x:\n    return 'x=y'\n  return x + 1\n",
+        ),
+    ],
+)
+def test_deep_block_indentation(client, name, original, expected):
+    assert upload(client, name, original, strength="deep").content == expected
+
+
+def test_utf16_and_bom(client):
+    data = "def f(x):\r\n    return x+1\r\n".encode("utf-16")
+    assert upload(client, "demo.py", data).content == data.decode("utf-16").replace("x+1", "x + 1").encode(
+        "utf-16"
+    )
+
+
+def test_report_counts_and_encoding(client):
+    src = b"def f(x):\n    # Step 1: add\n    final_result=x+1\n    return final_result\n"
+    r = upload(client, "demo.py", src)
+    assert r.headers["x-source-encoding"] == "utf-8"
+    assert r.headers["x-renamed-symbols"] == "1"
+    assert r.headers["x-edited-comments"] == "1"
+    assert r.headers["x-spacing-edits"] == "4"
+
+
+def test_light_preserves_all_names_and_function_calls(client):
+    data = b"def f(a,b):\n    final_result=a+b\n    return final_result\n"
+    assert upload(client, "demo.py", data, strength="light").content == data.replace(b"a,b", b"a, b").replace(
+        b"result=", b"result = "
+    )
+
+
+def test_macro_and_literal_guards(client):
+    data = b'#define STRINGIFY(x) #x\nconst char* s = STRINGIFY(x+1);\nconst char* t = R"(// Step 1: x)";\n'
+    assert upload(client, "demo.cpp", data, strength="deep", comment_mode="remove").content == data
+
+
+def test_local_in_file_with_imports_and_loop_iterator(client):
+    module = b"import math\n\ndef root(x):\n    final_result=math.sqrt(x)\n    return final_result\n"
+    assert upload(client, "main.py", module, formatting=False).content == module.replace(
+        b"final_result", b"ans"
+    )
+    loop = b"int f(int n){int sum=0;for(int current_index=0;current_index<n;current_index++){sum+=current_index;}return sum;}"
+    output = upload(client, "main.cpp", loop).content
+    assert b"for (int i = 0; i < n; i++) { sum += i; } return sum;" in output
+    ambiguous = (
+        b"int f(int n){for(int current_index=0;current_index<n;current_index++){}return current_index;}"
+    )
+    assert upload(client, "main.cpp", ambiguous, formatting=False).content == ambiguous
+
+
+def test_protect_license_paragraph(client):
+    data = b"// Copyright (c) Example\n// Permission is hereby granted\n// as provided below\n\n// noisy\nint x = 1;\n"
+    assert upload(client, "license.cpp", data, comment_mode="remove").content == data.replace(
+        b"// noisy", b""
+    )
+
+
+def test_avoid_splitting_cpp_macro_argument_content(client):
+    src = b"#define PRINT(t) #t\nconst char* txt=PRINT(x+1);\n"
+    assert b"PRINT(x+1)" in upload(client, "a.cpp", src).content
+
+
+def test_comment_templates_and_normal_explanation(client):
+    data = "# 这个函数用于计算总和\n# 防止溢出，先转成整数\nx = 2\n".encode()
+    assert upload(client, "demo.py", data).content == data.replace("这个函数用于".encode(), b"")

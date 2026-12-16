@@ -15,7 +15,7 @@ All failures use this envelope:
 |---|---|---|
 | GET | `/api/health` | Liveness and version information |
 | GET | `/api/rewrite/formats` | Accepted file extensions and upload limit in bytes |
-| POST | `/api/rewrite` | Validate one upload and return the original attachment in preview mode |
+| POST | `/api/rewrite` | Rewrite supported sources and return a same-format attachment |
 | GET | `/api/rules` | List built-in and imported rules |
 | POST | `/api/rules` | Upload and strictly validate a YAML rule |
 | GET | `/api/rules/template` | Download a schema-version-1 template |
@@ -28,26 +28,38 @@ All failures use this envelope:
 | GET | `/api/runs/{id}/export.md` | Download Markdown report |
 | POST | `/api/runs/{id}/explanation` | Request one auxiliary explanation |
 
-## CodeShift preview
+## CodeShift source rewriting
 
-`GET /api/rewrite/formats` returns `extensions` (lowercase suffixes including dots) and `max_bytes`. The default limit is 20 MiB.
+`GET /api/rewrite/formats` lists `extensions` accepted for upload, the `rewritable` subset, `max_bytes` (20 MiB by default) and `max_source_bytes` (512 KiB). Other accepted languages pass through unchanged.
 
-`POST /api/rewrite` accepts multipart form data.
+`POST /api/rewrite` accepts a multipart form.
 
 | Field | Values | Default |
 |---|---|---|
-| `file` | Single source file or standard ZIP | Required |
+| `file` | One source or standard ZIP | Required |
 | `strength` | `light`, `standard`, `deep` | `standard` |
-| `naming` | Boolean | `true` |
-| `comments` | Boolean | `true` |
-| `structure` | Boolean | `false` |
+| `naming` | Boolean, ignored for light | `true` |
+| `formatting` | Boolean | `true` |
+| `comment_mode` | `keep`, `shorten`, `remove` | `shorten` |
 
-The preview validates these settings without applying edits. No code is run, no model is contacted and no report or project workspace is saved. ZIP validation checks paths, duplicates, regular files, compression method (store or Deflate), CRCs, entry count and declared expanded size. Nested ZIPs remain opaque. Counts use file extensions and a text sample, without parsing syntax.
+Legacy booleans `comments` (shorten/keep) and `structure` (formatting) apply only if the corresponding new field is absent. Remove applies to ordinary comments. The service keeps recognized notices and tool directives. Uploaded code is never run by this endpoint.
 
-A successful response is a byte-for-byte copy of the upload with `Content-Disposition: attachment` and the percent-encoded UTF-8 basename. The MIME type is `application/zip` for archives and `application/octet-stream` otherwise. Headers include `X-Rewrite-Mode: preview`, `X-Code-Files` (number of recognized nonempty source files), and `Cache-Control: no-store`. Expect 400 for broken or unsafe ZIPs, 413 for size or count limits and 422 for unsupported inputs, invalid options or missing code.
+The response uses `Content-Disposition: attachment` with the UTF-8 basename, `Cache-Control: no-store` and either `application/zip` or `application/octet-stream`. All files retain their original names. Treat the body as binary.
+
+| Response header | Meaning |
+|---|---|
+| `X-Rewrite-Mode` | `rules` |
+| `X-Output-Size` | Exact number of output bytes |
+| `X-Code-Files` | Recognized nonempty source files |
+| `X-Changed-Files`, `X-Skipped-Files` | Modified files and files passed through without processing. Subtract both from the total for files checked with no changes. |
+| `X-Renamed-Symbols`, `X-Edited-Comments`, `X-Spacing-Edits` | Counts of applied edits, aggregated for ZIP |
+| `X-Rewrite-Reason` | Single-file fallback reason, if any. Values include `unsupported`, `limit`, `encoding`, `directive`, `syntax` and `validation`. |
+| `X-Source-Encoding` | Detected encoding for single-file comparison when available |
+
+The parser limits tree size, depth and parse time. Each archive has a processing budget of 200 sources and 4 MiB of source bytes. Nested archives and assets pass through. Broken, encrypted, unsafe, duplicate or unsupported ZIP members fail the upload with 400. Upload, entry count and expanded-size limit failures return 413. Invalid settings and missing source files return 422.
 
 ```bash
-curl -f -F file=@example.cpp -F strength=standard http://127.0.0.1:8000/api/rewrite -o preview.cpp
+curl -f -F file=@example.cpp -F strength=standard -F comment_mode=shorten http://127.0.0.1:8000/api/rewrite -o edited.cpp
 ```
 
 ## Original submission checks

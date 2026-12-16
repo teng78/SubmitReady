@@ -1,12 +1,12 @@
-export type Formats = { extensions: string[]; max_bytes: number }
+export type Formats = { extensions: string[]; max_bytes: number; rewritable: string[]; max_source_bytes: number }
 export type Options = {
   strength: 'light' | 'standard' | 'deep'
   naming: boolean
-  comments: boolean
-  structure: boolean
+  comment_mode: 'keep' | 'shorten' | 'remove'
+  formatting: boolean
 }
 
-export const defaults: Options = { strength: 'standard', naming: true, comments: true, structure: false }
+export const defaults: Options = { strength: 'standard', naming: true, comment_mode: 'shorten', formatting: true }
 
 export function sizeLabel(bytes: number) {
   if (bytes < 1024) return bytes + ' B'
@@ -14,10 +14,23 @@ export function sizeLabel(bytes: number) {
   return +(bytes / 1048576).toFixed(1) + ' MB'
 }
 
-export function exampleFile() {
-  return new File([
-    '#include <iostream>\n\nint main() {\n    int a, b;\n    std::cin >> a >> b;\n    std::cout << a + b << std::endl;\n    return 0;\n}\n',
-  ], 'example.cpp', { type: 'text/plain' })
+export const samples = {
+  'C++': {
+    name: 'example.cpp',
+    code: '#include <iostream>\n\nint add(int a,int b) {\n    // 步骤 1：计算两数之和\n    int final_result=a+b;\n    return final_result;\n}\n\nint main() {\n    std::cout<<add(3, 4)<<std::endl;\n    return 0;\n}\n',
+  },
+  Python: {
+    name: 'example.py',
+    code: 'def add(a,b):\n    # 步骤 1：计算两数之和\n    final_result=a+b\n    return final_result\n\n\nprint(add(3,4))\n',
+  },
+  Verilog: {
+    name: 'example.v',
+    code: 'module adder(input [7:0] a,b,output [8:0] y);\n  // 步骤 1：保留进位\n  assign y=a+b;\nendmodule\n',
+  },
+}
+
+export function exampleFile(sample: typeof samples[keyof typeof samples]) {
+  return new File([sample.code], sample.name, { type: 'text/plain' })
 }
 
 export function selectionError(files: File[], formats: Formats) {
@@ -47,11 +60,27 @@ export async function submitFile(file: File, options: Options, signal: AbortSign
     const detail = await response.json().catch(() => null)
     throw new Error(detail?.error?.message || (response.status === 413 ? '文件太大，请缩小后重试。' : '处理失败，请稍后重试。'))
   }
-  const count = Number(response.headers.get('X-Code-Files'))
-  if (response.headers.get('X-Rewrite-Mode') !== 'preview' || !Number.isInteger(count) || count < 1) {
+  function metric(key: string) {
+    const raw = response.headers.get(key)
+    if (!raw || !/^\d+$/.test(raw)) throw new Error('服务器返回了无效的处理结果，请刷新后重试。')
+    return Number(raw)
+  }
+  const count = metric('X-Code-Files')
+  const changed = metric('X-Changed-Files')
+  const skipped = metric('X-Skipped-Files')
+  if (response.headers.get('X-Rewrite-Mode') !== 'rules' || count < 1 || changed + skipped > count) {
     throw new Error('服务器返回了无效的文件，请稍后重试。')
   }
   const blob = await response.blob()
-  if (blob.size !== file.size) throw new Error('文件传输不完整，请重试。')
-  return { count, blob }
+  if (blob.size !== metric('X-Output-Size')) throw new Error('文件传输不完整，请重试。')
+  return {
+    count, changed, skipped, blob,
+    reason: response.headers.get('X-Rewrite-Reason') || '',
+    encoding: response.headers.get('X-Source-Encoding') || 'utf-8',
+    renamed: Number(response.headers.get('X-Renamed-Symbols')),
+    comments: Number(response.headers.get('X-Edited-Comments')),
+    spacing: Number(response.headers.get('X-Spacing-Edits')),
+  }
 }
+
+export type Result = Awaited<ReturnType<typeof submitFile>> & { url: string }

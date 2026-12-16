@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 
-const formats = { extensions: ['.v', '.zip', '.py', '.cpp'], max_bytes: 20971520 }
+const formats = { extensions: ['.v', '.zip', '.py', '.cpp'], max_bytes: 20971520, max_source_bytes: 524288, rewritable: ['.v', '.py', '.cpp'] }
 
 function mount(post: (init: RequestInit) => Promise<Response>) {
   vi.stubGlobal('fetch', vi.fn((path: string, init: RequestInit) =>
@@ -15,8 +15,9 @@ function mount(post: (init: RequestInit) => Promise<Response>) {
 
 function success(request: RequestInit) {
   const file = (request.body as FormData).get('file') as File
-  return new Response(new Uint8Array(file.size), {
-    headers: { 'X-Code-Files': '1', 'X-Rewrite-Mode': 'preview', 'Content-Type': 'application/octet-stream' },
+  return new Response(new Uint8Array(file.size + 3), {
+    headers: { 'X-Code-Files': '1', 'X-Rewrite-Mode': 'rules', 'X-Output-Size': String(file.size+3), 'X-Changed-Files':'1',
+      'X-Skipped-Files':'0', 'X-Source-Encoding':'utf-8', 'Content-Type': 'application/octet-stream' },
   })
 }
 
@@ -27,14 +28,15 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-describe('代码改写预览', () => {
+describe('代码风格改写', () => {
   it('提交选择的参数并提供同名下载，替换时释放原文件', async () => {
     const post = vi.fn<(request: RequestInit) => Promise<Response>>(async request => success(request))
     const input = await mount(post)
-    expect(screen.getByText(/暂不修改代码/)).toBeVisible()
+    expect(screen.getByText(/C\+\+、Python 和 Verilog/)).toBeVisible()
     const file = new File(['module top; endmodule'], '顶层.v')
     await userEvent.upload(input, file)
     expect(post).not.toHaveBeenCalled()
+    await userEvent.selectOptions(screen.getByRole('combobox', {name:'代码注释'}), 'remove')
     await userEvent.click(screen.getByRole('radio', { name: '深度' }))
     await userEvent.click(screen.getByRole('switch', { name: '优化变量命名' }))
     await userEvent.click(screen.getByRole('button', { name: '开始处理' }))
@@ -45,6 +47,9 @@ describe('代码改写预览', () => {
     expect(data.get('file')).toBe(file)
     expect(data.get('strength')).toBe('deep')
     expect(data.get('naming')).toBe('false')
+    expect(data.get('comment_mode')).toBe('remove')
+    expect(data.get('formatting')).toBe('true')
+    expect(screen.getByRole('button',{ name:'查看改动' })).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: '移除文件' }))
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test')
     expect(screen.queryByRole('link', { name: '下载文件' })).not.toBeInTheDocument()
@@ -79,12 +84,26 @@ describe('代码改写预览', () => {
 
   it('拒绝不完整的下载，避免将错误响应保存为代码', async () => {
     await mount(async () => new Response('x', {
-      headers: { 'X-Code-Files': '1', 'X-Rewrite-Mode': 'preview' },
+      headers: { 'X-Code-Files': '1', 'X-Rewrite-Mode': 'rules', 'X-Output-Size':'500', 'X-Changed-Files':'1', 'X-Skipped-Files':'0' },
     }))
     await userEvent.click(screen.getByRole('button', { name: '使用示例' }))
     await userEvent.click(screen.getByRole('button', { name: '开始处理' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('文件传输不完整')
     expect(URL.createObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('切换三种示例，正确展示跳过的文件', async () => {
+    await mount(async () => new Response('a', {
+      headers: { 'X-Code-Files':'1', 'X-Rewrite-Mode':'rules', 'X-Output-Size':'1', 'X-Changed-Files':'0', 'X-Skipped-Files':'1', 'X-Rewrite-Reason':'syntax' },
+    }))
+    await userEvent.click(screen.getByRole('button',{ name:'使用示例' }))
+    await userEvent.click(screen.getByRole('button',{ name:'Python' }))
+    expect(screen.getByText('example.py')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button',{ name:'Verilog' }))
+    expect(screen.getByText('example.v')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button',{ name:'开始处理' }))
+    expect(await screen.findByText(/解析失败/)).toBeVisible()
+    expect(screen.queryByRole('button',{ name:'查看改动' })).toBeNull()
   })
 
   it('处理期间阻止重复提交并允许取消', async () => {

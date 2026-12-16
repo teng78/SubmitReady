@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import {
-  CircleAlert, CircleCheck, Download, FileArchive, FileCode2, FilePlus2, FolderUp,
+  CircleAlert, Download, FileArchive, FileCode2, FilePlus2, FolderUp,
   Info, LoaderCircle, RefreshCw, Sparkles, X,
 } from 'lucide-react'
-import { defaults, exampleFile, getFormats, selectionError, sizeLabel, submitFile, type Formats, type Options } from './client'
+import { defaults, exampleFile, samples, getFormats, selectionError, sizeLabel, submitFile, type Formats, type Options, type Result } from './client'
 import { LanguageMarks } from './Artwork'
 import Settings from './Settings'
 import SiteChrome from './SiteChrome'
+import Outcome from './Outcome'
 import './workspace.css'
-
-type Result = { url: string; count: number }
 
 export default function Workspace() {
   const input = useRef<HTMLInputElement>(null)
@@ -17,6 +16,7 @@ export default function Workspace() {
   const [formats, setFormats] = useState<Formats>()
   const [offline, setOffline] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [sample, setSample] = useState(false)
   const [file, setFile] = useState<File>()
   const [options, setOptions] = useState(defaults)
   const [busy, setBusy] = useState(false)
@@ -35,8 +35,9 @@ export default function Workspace() {
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => () => { if (result) URL.revokeObjectURL(result.url) }, [result])
 
-  function select(files: File[]) {
+  function select(files: File[], isSample = false) {
     if (!formats || busy) return
+    setSample(isSample)
     const message = selectionError(files, formats)
     setError(message || '')
     setResult(undefined)
@@ -74,8 +75,8 @@ export default function Workspace() {
     setBusy(true)
     setError('')
     try {
-      const { blob, count } = await submitFile(file, options, controller.signal)
-      if (!controller.signal.aborted) setResult({ count, url: URL.createObjectURL(blob) })
+      const response = await submitFile(file, options, controller.signal)
+      if (!controller.signal.aborted) setResult({ ...response, url: URL.createObjectURL(response.blob) })
     } catch (failure) {
       if (!controller.signal.aborted) {
         setError(failure instanceof Error && !(failure instanceof TypeError) ? failure.message : '连接失败，请检查网络后重试。')
@@ -94,7 +95,7 @@ export default function Workspace() {
         <div className="cs-heading">
           <h2><FolderUp />上传文件</h2>
           <button type="button" className="cs-text cs-sample" disabled={busy || !formats}
-            onClick={() => file ? input.current?.click() : select([exampleFile()])}>
+            onClick={() => file ? input.current?.click() : select([exampleFile(samples['C++'])], true)}>
             {file ? <><RefreshCw />更换文件</> : <><FilePlus2 />使用示例</>}
           </button>
         </div>
@@ -118,9 +119,13 @@ export default function Workspace() {
               onClick={() => { setFile(undefined); setResult(undefined); setError('') }}><X /></button>}
             <div className="cs-fileicon">{file.name.toLowerCase().endsWith('.zip') ? <FileArchive /> : <FileCode2 />}</div>
             <strong>{file.name}</strong>
-            <small>{sizeLabel(file.size)}</small>
+            <small>{sizeLabel(file.size)}{result?.changed ? ' → ' + sizeLabel(result.blob.size) : ''}</small>
+            {sample && !busy && !result && <div className="cs-samples" aria-label="示例语言">
+              {Object.entries(samples).map(([label, item]) => <button key={label} type="button"
+                aria-pressed={file.name === item.name} onClick={() => select([exampleFile(item)], true)}>{label}</button>)}
+            </div>}
             {busy && <button type="button" className="cs-text" onClick={cancel}>取消</button>}
-            {result && <div className="cs-complete"><CircleCheck />校验通过，识别到 {result.count} 个代码文件</div>}
+            {result && <Outcome file={file} result={result} />}
           </div>}
         </div>
         {error && <div className="cs-error" role="alert"><CircleAlert />{error}</div>}
@@ -136,7 +141,7 @@ export default function Workspace() {
           : <button className="cs-primary" type="submit" disabled={busy || !formats}>
             {busy ? <><LoaderCircle className="cs-loading" />处理中</> : <><Sparkles />开始处理</>}
           </button>}
-        <p className="cs-notice"><Info />{result ? '预览文件与上传内容完全一致' : '流程预览版，仅校验文件，暂不修改代码'}</p>
+        <p className="cs-notice"><Info />{result ? (result.changed ? '请在使用前检查改动并运行项目测试' : '下载内容与原文件一致') : '支持 C++、Python 和 Verilog 改写'}</p>
       </section>
     </form>
   }</SiteChrome>

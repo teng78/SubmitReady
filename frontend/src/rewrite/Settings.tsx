@@ -1,4 +1,4 @@
-import { Braces, CaseSensitive, MessageSquareText, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { AlignLeft, CaseSensitive, MessageSquareText, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import { defaults, type Options } from './client'
 
 const levels = [
@@ -9,8 +9,7 @@ const levels = [
 
 const switches = [
   ['naming', '优化变量命名', CaseSensitive],
-  ['comments', '精简代码注释', MessageSquareText],
-  ['structure', '调整代码结构', Braces],
+  ['formatting', '整理代码排版', AlignLeft],
 ] as const
 
 type Props = { value: Options; disabled: boolean; onChange: (value: Options) => void }
@@ -40,12 +39,22 @@ export default function Settings({ value, disabled, onChange }: Props) {
     </fieldset>
     <div className="cs-switches">
       {switches.map(([key, label, Icon]) =>
-        <label key={key}>
-          <Icon />{label}
-          <input type="checkbox" role="switch" disabled={disabled} checked={value[key]}
+        <label key={key} className={key === 'naming' && value.strength === 'light' ? 'cs-inactive' : ''}>
+          <Icon />{label}{key === 'naming' && value.strength === 'light' && <small>标准及以上</small>}
+          <input type="checkbox" role="switch" disabled={disabled || (key === 'naming' && value.strength === 'light')}
+            checked={value[key] && !(key === 'naming' && value.strength === 'light')}
             onChange={() => onChange({ ...value, [key]: !value[key] })} />
           <span className="cs-track"><span /></span>
         </label>)}
+      <label>
+        <MessageSquareText />代码注释
+        <select aria-label="代码注释" disabled={disabled} value={value.comment_mode}
+          onChange={event => onChange({ ...value, comment_mode: event.target.value as Options['comment_mode'] })}>
+          <option value="keep">保留原文</option>
+          <option value="shorten">精简注释</option>
+          <option value="remove">删除普通注释</option>
+        </select>
+      </label>
     </div>
   </>
 }

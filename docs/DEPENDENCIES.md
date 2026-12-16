@@ -11,6 +11,7 @@ SubmitReady 自身采用 MIT License。下表列出源代码直接声明的主�
 | Uvicorn | ASGI 服务 | BSD-3-Clause |
 | PyYAML | YAML 规则解析 | MIT |
 | python-multipart | 上传表单解析 | Apache-2.0 |
+| tree-sitter / tree-sitter-cpp / tree-sitter-python / tree-sitter-verilog | 语法树及源码改写校验 | MIT |
 | React / React DOM | Web UI | MIT |
 | React Router | 前端路由 | MIT |
 | lucide-react | 工作台图标 | [ISC / MIT](../frontend/public/lucide-LICENSE.txt) |

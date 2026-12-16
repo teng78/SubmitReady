@@ -19,8 +19,9 @@ from app.services.check_service import CheckService, sha256_file
 from app.services.explanation import ExplanationProvider, TemplateExplanationProvider
 from app.services.extractor import ExtractionError, SafeExtractor
 from app.services.reports import ReportRepository, RunNotFoundError, export_json, export_markdown
-from app.services.rewrite import SUPPORTED_FORMATS, RewriteError, preview_upload
+from app.services.rewrite import SUPPORTED_FORMATS, RewriteError, rewrite_upload
 from app.services.rules import InvalidRuleError, RuleConflictError, RuleNotFoundError, RuleService
+from app.services.source_style import EXTENSIONS, MAX_SOURCE_BYTES, Options
 
 
 def error_response(
@@ -78,7 +79,12 @@ def create_app(
 
     @app.get("/api/rewrite/formats")
     def rewrite_formats() -> dict[str, object]:
-        return {"extensions": SUPPORTED_FORMATS, "max_bytes": settings.max_upload_bytes}
+        return {
+            "extensions": SUPPORTED_FORMATS,
+            "max_bytes": settings.max_upload_bytes,
+            "rewritable": sorted(EXTENSIONS),
+            "max_source_bytes": MAX_SOURCE_BYTES,
+        }
 
     @app.post("/api/rewrite", response_class=Response)
     def rewrite(
@@ -87,22 +93,38 @@ def create_app(
         strength: Literal["light", "standard", "deep"] = Form("standard"),
         naming: bool = Form(True),
         comments: bool = Form(True),
-        structure: bool = Form(False),
+        structure: bool | None = Form(None),
+        formatting: bool | None = Form(None),
+        comment_mode: Literal["keep", "shorten", "remove"] | None = Form(None),
     ) -> Response:
-        """Validate rewrite settings and return the original upload in preview mode."""
+        """Apply non-executing syntax-aware source edits to one file or ZIP."""
+        options = Options(
+            strength=strength,
+            naming=naming,
+            comment_mode=comment_mode or ("shorten" if comments else "keep"),
+            formatting=formatting if formatting is not None else structure is not False,
+        )
         try:
-            preview = preview_upload(file.filename, file.file, extractor)
+            result = rewrite_upload(file.filename, file.file, extractor, options)
         except RewriteError as exc:
             return error_response(exc.status, exc.code, str(exc), request)
         return Response(
-            preview.data,
-            media_type="application/zip" if preview.archive else "application/octet-stream",
+            result.data,
+            media_type="application/zip" if result.archive else "application/octet-stream",
             headers={
-                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(preview.name, safe='')}",
+                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(result.name, safe='')}",
                 "Cache-Control": "no-store",
                 "X-Content-Type-Options": "nosniff",
-                "X-Code-Files": str(preview.code_files),
-                "X-Rewrite-Mode": "preview",
+                "X-Code-Files": str(result.code_files),
+                "X-Rewrite-Mode": "rules",
+                "X-Output-Size": str(len(result.data)),
+                "X-Changed-Files": str(result.changed),
+                "X-Skipped-Files": str(result.skipped),
+                "X-Renamed-Symbols": str(result.renamed),
+                "X-Edited-Comments": str(result.comments),
+                "X-Spacing-Edits": str(result.spacing),
+                "X-Rewrite-Reason": result.reason,
+                "X-Source-Encoding": result.encoding,
             },
         )
 
