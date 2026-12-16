@@ -4,7 +4,21 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 
-const formats = { extensions: ['.v', '.zip', '.py', '.cpp'], max_bytes: 20971520, max_source_bytes: 524288, rewritable: ['.v', '.py', '.cpp'] }
+const formats = {
+  extensions: ['.v', '.zip', '.py', '.cpp', '.ts', '.cts', '.sh', '.mk', '.asm'],
+  max_bytes: 20971520,
+  max_source_bytes: 524288,
+  rewritable: ['.v', '.py', '.cpp', '.ts', '.cts', '.sh', '.mk'],
+  filenames: { makefile: '.mk' },
+  languages: [
+    { name: 'C++', extensions: ['.cpp'], example: 'int sum=3+4;', formatting: true, naming: true },
+    { name: 'Python', extensions: ['.py'], example: 'x=3+4', formatting: true, naming: true },
+    { name: 'Verilog', extensions: ['.v'], example: 'module m; endmodule', formatting: true, naming: true },
+    { name: 'TypeScript', extensions: ['.ts', '.cts'], example: 'const x=3+4', formatting: true, naming: true },
+    { name: 'Bash', extensions: ['.sh'], example: '# Step 1: test', formatting: false, naming: false },
+    { name: 'Make', extensions: ['.mk'], example: '# Step 1: test', formatting: false, naming: false },
+  ],
+}
 
 function mount(post: (init: RequestInit) => Promise<Response>) {
   vi.stubGlobal('fetch', vi.fn((path: string, init: RequestInit) =>
@@ -22,6 +36,7 @@ function success(request: RequestInit) {
 }
 
 beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
   URL.createObjectURL = vi.fn(() => 'blob:test')
   URL.revokeObjectURL = vi.fn()
 })
@@ -32,7 +47,7 @@ describe('代码风格改写', () => {
   it('提交选择的参数并提供同名下载，替换时释放原文件', async () => {
     const post = vi.fn<(request: RequestInit) => Promise<Response>>(async request => success(request))
     const input = await mount(post)
-    expect(screen.getByText(/C\+\+、Python 和 Verilog/)).toBeVisible()
+    expect(screen.getByText(/支持 7 种源码扩展名/)).toBeVisible()
     const file = new File(['module top; endmodule'], '顶层.v')
     await userEvent.upload(input, file)
     expect(post).not.toHaveBeenCalled()
@@ -92,7 +107,7 @@ describe('代码风格改写', () => {
     expect(URL.createObjectURL).not.toHaveBeenCalled()
   })
 
-  it('切换三种示例，正确展示跳过的文件', async () => {
+  it('切换常用示例，正确展示跳过的文件', async () => {
     await mount(async () => new Response('a', {
       headers: { 'X-Code-Files':'1', 'X-Rewrite-Mode':'rules', 'X-Output-Size':'1', 'X-Changed-Files':'0', 'X-Skipped-Files':'1', 'X-Rewrite-Reason':'syntax' },
     }))
@@ -116,4 +131,46 @@ describe('代码风格改写', () => {
     expect(screen.getByRole('button', { name: '开始处理' })).toBeEnabled()
     expect(post).toHaveBeenCalledTimes(1)
   })
+})
+
+it('按扩展名查找语言并直接使用示例', async () => {
+  await mount(async request => success(request))
+  await userEvent.click(screen.getByRole('button', { name: '更多格式' }))
+  const search = screen.getByRole('searchbox')
+  await userEvent.type(search, '.CTS')
+  expect(screen.getByText('TypeScript')).toBeVisible()
+  expect(screen.queryByText('Bash')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '试用 TypeScript 示例' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByText('example.ts')).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: '开始处理' }))
+  expect(await screen.findByRole('link', { name: '下载文件' })).toHaveAttribute('download', 'example.ts')
+})
+
+it('按当前语言限制设置，更换 ZIP 后恢复原有选项', async () => {
+  const input = await mount(async request => success(request))
+  fireEvent.drop(screen.getByRole('button', { name: /点击上传/ }), { dataTransfer: { files: [new File(['# Step 1: test'], 'Makefile')] } })
+  expect(screen.getByText('Makefile')).toBeVisible()
+  for (const control of screen.getAllByRole('switch')) {
+    expect(control).toBeDisabled()
+    expect(control).not.toBeChecked()
+  }
+  expect(screen.getByRole('radio', { name: '深度' })).toBeDisabled()
+  expect(screen.getByRole('combobox', { name: '代码注释' })).toBeEnabled()
+  await userEvent.upload(input, new File(['test'], 'all.zip'))
+  for (const control of screen.getAllByRole('switch')) {
+    expect(control).toBeEnabled()
+    expect(control).toBeChecked()
+  }
+})
+
+it('格式查询支持特殊文件名和无匹配结果', async () => {
+  await mount(async request => success(request))
+  await userEvent.click(screen.getByRole('button', { name: '更多格式' }))
+  const search = screen.getByRole('searchbox')
+  await userEvent.type(search, 'Makefile')
+  expect(screen.getByText('Make')).toBeVisible()
+  await userEvent.clear(search)
+  await userEvent.type(search, 'notalanguage')
+  expect(screen.getByText(/没有匹配的格式/)).toBeVisible()
 })

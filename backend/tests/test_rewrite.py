@@ -251,7 +251,7 @@ def test_mixed_zip_preserves_unmodified_members_and_reports(client):
         ("a.cpp", b"int x=2;"),
         ("top.v", b"module top; wire a; assign a=1; endmodule"),
         ("broken.py", b"def f(:"),
-        ("app.js", b"x=1"),
+        ("app.asm", b"nop"),
         ("empty/", b""),
         ("a.bin", b"\x01\x00"),
         ("inner.zip", b"hello"),
@@ -280,7 +280,7 @@ def test_mixed_zip_preserves_unmodified_members_and_reports(client):
         ("a.py", b"def bad(:\nx=1", "syntax"),
         ("a.cpp", b"int main( { int x=1;", "syntax"),
         ("top.v", b"module top; assign y=; endmodule", "syntax"),
-        ("other.js", b"let a=1;", "unsupported"),
+        ("other.asm", b"nop", "unsupported"),
         pytest.param("huge.py", b"x=2\n" * 140000, "limit", id="huge"),
     ],
 )

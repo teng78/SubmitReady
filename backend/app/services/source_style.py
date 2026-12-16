@@ -8,24 +8,13 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
-import tree_sitter_cpp
-import tree_sitter_python
-import tree_sitter_verilog
-from tree_sitter import Language, Node, Parser
+from tree_sitter import Node, Parser
 
-from app.services.comment_context import repeats_statement
+from app.services.comment_context import COMMENT_NODES, repeats_statement
 from app.services.naming import local_edits
+from app.services.source_languages import BY_KEY, EXTENSIONS, grammar
 
-LANGUAGES = {
-    "cpp": Language(tree_sitter_cpp.language()),
-    "py": Language(tree_sitter_python.language()),
-    "v": Language(tree_sitter_verilog.language()),
-}
-EXTENSIONS = {
-    **dict.fromkeys((".cpp", ".cc", ".cxx", ".hpp", ".hxx", ".h"), "cpp"),
-    **dict.fromkeys((".py", ".pyw"), "py"),
-    **dict.fromkeys((".v", ".vh", ".sv", ".svh"), "v"),
-}
+_C_FAMILY = {"cpp", "c", "arduino", "cuda", "glsl", "hlsl", "ispc"}
 MAX_SOURCE_BYTES = 512 * 1024
 
 
@@ -88,6 +77,35 @@ _OPAQUE = {
     "attribute_instance",
     "text_macro_usage",
     "escaped_identifier",
+    "template_string",
+    "regex",
+    "regex_literal",
+    "interpolated_string_expression",
+    "line_string_literal",
+    "multi_line_string_literal",
+    "interpreted_string_literal",
+    "verbatim_string_literal",
+    "quoted_string",
+    "raw_string",
+    "string_value",
+    "jsx_element",
+    "jsx_self_closing_element",
+    "jsx_fragment",
+    "jsx_text",
+    "heredoc",
+    "heredoc_body",
+    "nowdoc",
+    "token_tree",
+    "macro_invocation",
+    "macro_definition",
+    "documentation_comment",
+    "raw_text",
+    "script_element",
+    "style_element",
+    "cdata_section",
+    "dollar_quoted_string",
+    "attribute_item",
+    "hash_bang_line",
 }
 
 
@@ -115,15 +133,27 @@ def _inspect(parser: Parser, data: bytes, lang: str) -> tuple[list[Node], list[t
         if depth > 140:
             raise UnsafeEdit("limit")
         kind = node.type
-        if kind != "comment":
+        if lang == "go" and kind == "import_spec":
+            # cgo reads the comment before a C import as source code.
+            path = node.child_by_field_name("path")
+            if path and data[path.start_byte : path.end_byte] in {b'"C"', b"`C`"}:
+                raise UnsafeEdit("directive")
+        # XML may wrap a leading comment in an otherwise empty prolog.
+        trivia = lang == "xml" and kind == "prolog" and all(c.type == "Comment" for c in node.children)
+        if kind not in COMMENT_NODES and not trivia:
             shape.append((depth, kind))
         opaque = (
-            kind in _OPAQUE
+            kind in COMMENT_NODES
+            or kind in _OPAQUE
             or kind.startswith("preproc_")
             or kind.endswith("compiler_directive")
-            or (lang == "cpp" and kind == "argument_list")
+            or (lang in _C_FAMILY and kind == "argument_list")
         )
         if not node.child_count or opaque:
+            # These grammars collapse consecutive newlines into one separator.
+            # Keep it in the structural check but leave the original spacing in gaps.
+            if lang in {"matlab", "dockerfile"} and kind == "\n":
+                continue
             if node.end_byte > node.start_byte:
                 tokens.append(node)
         else:
@@ -137,6 +167,12 @@ _KEEP = re.compile(
     r"copyright|licen[sc]e|SPDX|@preserve|coding\s*[:=]|type\s*:|noqa|nosec|pylint|pyright|mypy|"
     r"pragma|fmt\s*:|isort|ruff\s*:|clang-|NOLINT|IWYU|NOSONAR|verilator|synopsys|synthesis|"
     r"translate_(?:off|on)|full_case|parallel_case|cadence|altera|xilinx|suppress|coverage:|"
+    r"@(?:ts-|flow|jsx|vite|license|param|return|deprecated|type|format|codegen|generated)|"
+    r"eslint|tslint|prettier|webpack|istanbul|c8 ignore|biome-ignore|sourceMappingURL|__PURE__|"
+    r"^//(?:go:|line\s|export\s)|^\s*//\s*\+build\b|code generated|#cgo|go:generate|"
+    r"shellcheck|shfmt|frozen_string_literal|rubocop|^#(?:requires|region|endregion|nullable|line|pragma)|"
+    r"^#\s*(?:syntax|escape|check|encoding)\s*[:=]|^--\s*(?:liquibase|changeset|name:)|"
+    r"^<!--\s*(?:\[|#|!|@|ko\b|/ko|vue-|svelte-|prettier-|eslint)|^%\s*(?:!|#)|"
     r"doctest:|版权所有|许可证|授权协议",
     re.I,
 )
@@ -147,29 +183,76 @@ _STEP = re.compile(
 )
 
 
+_DELIMITERS = {"<!--": "-->", "/*": "*/", "(*": "*)", "{-": "-}", "<#": "#>"}
+_LINE_MARKER = re.compile(r"//+|--+|#+|%+|;+|!|\"")
+_PROTECTED_START = (
+    b"#!",
+    b"//!",
+    b"/*!",
+    b"/*+",
+    b"///",
+    b"/**",
+    b"//#",
+    b"//@",
+    b"--!",
+    b"--+",
+    b"--[",
+    b"#=",
+    b"#|",
+    b"#;",
+    b"#[",
+    b"(*!",
+    b"{-#",
+    b"##",
+    b"%%",
+)
+
+
 def _comment(raw: bytes, mode: str, data: bytes, tokens: list[Node], index: int) -> bytes:
-    if mode == "keep" or raw.startswith((b"#!", b"//!", b"/*!")) or raw.rstrip().endswith(b"\\"):
+    if (
+        mode == "keep"
+        or (raw != b"/**/" and raw.startswith(_PROTECTED_START))
+        or raw.rstrip().endswith(b"\\")
+    ):
         return raw
     text = raw.decode("utf-8")
     if _KEEP.search(text):
         return raw
+    # Only handle delimiters we can reconstruct exactly. Some parsers also
+    # classify disabled expressions, pragmas and nested comments as trivia.
+    marker = next((left for left in _DELIMITERS if text.startswith(left)), "")
+    end = _DELIMITERS.get(marker, "")
+    if end:
+        if not text.endswith(end) or marker in text[len(marker) :]:
+            return raw
+    else:
+        match = _LINE_MARKER.match(text)
+        if not match or "\n" in text:
+            return raw
+        marker = match[0]
     if mode == "remove":
-        # A C-style comment can be the only separator between identifiers.
         return b"".join(re.findall(rb"\r\n|\n", raw))
-    if "\n" in text or raw.startswith((b"///", b"/**", b"##")):
+    if "\n" in text:
         return raw
-    marker = "#" if text.startswith("#") else text[:2]
-    end = " */" if marker == "/*" else ""
-    body = text[len(marker) : -2 if end else None].strip()
+    body = text[len(marker) : -len(end) if end else None].strip()
     brief = _STEP.sub("", body).strip()
     if repeats_statement(brief, data, tokens, index):
         return b""
     if not brief or brief == body:
         return raw
-    return (marker + " " + brief + end).encode()
+    return (marker + " " + brief + (" " + end if end else "")).encode()
 
 
 _BINARY = {
+    "binary",
+    "binary_op_expr",
+    "binary_adding_operator",
+    "additive_expression",
+    "add_expression",
+    "math_expression",
+    "infix_expression",
+    "AdditionOp",
+    "multiplicative_expression",
     "binary_operator",
     "binary_expression",
     "comparison_operator",
@@ -218,10 +301,36 @@ def _spaced(node: Node, light: bool) -> bool:
     )
 
 
-def _needs_gap(left: Node, right: Node, light: bool) -> bool:
+def _extra_space(node: Node, data: bytes, light: bool) -> bool:
+    parent = node.parent
+    if not parent:
+        return False
+    if node.type in {"operator", "operator_identifier", "additive_operator"}:
+        text = data[node.start_byte : node.end_byte]
+        return (text == b"=" and parent.type == "assignment") or (
+            not light and text in {b"+", b"-"} and parent.type in _BINARY
+        )
+    if node.type == "<-" and parent.type == "binary_operator":
+        return True
+    if node.type == "<=" and parent.type == "simple_concurrent_signal_assignment":
+        return True
+    return _spaced(node, light)
+
+
+def _needs_gap(left: Node, right: Node, light: bool, lang: str, data: bytes) -> bool:
     a, b = left.type, right.type
+    if lang in {"css", "scss"}:
+        return bool(
+            a == ":"
+            and left.parent
+            and left.parent.type == "declaration"
+            and not data.startswith(b"--", left.parent.start_byte)
+            and b not in {";", "}"}
+        )
     if b in {";", ",", ")", "]"} or a in {"(", "["}:
         return False
+    if lang not in {"cpp", "py", "v", "c"}:
+        return a in {",", "comma"} or _extra_space(left, data, light) or _extra_space(right, data, light)
     if a in {",", ";"} or _spaced(left, light) or _spaced(right, light):
         return True
     if light:
@@ -239,7 +348,7 @@ def _needs_gap(left: Node, right: Node, light: bool) -> bool:
 
 def _indent(gap: bytes, node: Node, lang: str) -> bytes:
     """Only align the first token of a block child or its closing delimiter."""
-    if lang == "py" or b"\n" not in gap or node.type.startswith("preproc_"):
+    if lang not in {"cpp", "c", "v"} or b"\n" not in gap or node.type.startswith("preproc_"):
         return gap
     prefix, _, leading = gap.rpartition(b"\n")
     if leading.strip(b" \t"):
@@ -264,7 +373,7 @@ def _indent(gap: bytes, node: Node, lang: str) -> bytes:
         return gap
     if node.type in {"}", "end", "endmodule", "endfunction", "endtask"}:
         depth -= 1
-    return prefix + b"\n" + b" " * (depth * (4 if lang == "cpp" else 2))
+    return prefix + b"\n" + b" " * (depth * (4 if lang in {"cpp", "c"} else 2))
 
 
 def _license_blocks(data: bytes, tokens: list[Node]) -> set[int]:
@@ -274,7 +383,7 @@ def _license_blocks(data: bytes, tokens: list[Node]) -> set[int]:
     end = -1
     keep = False
     for token in tokens:
-        if token.type != "comment":
+        if token.type not in COMMENT_NODES:
             continue
         gap = data[end : token.start_byte]
         if gap.strip() or gap.count(b"\n") > 1:
@@ -295,7 +404,8 @@ def _edit(
     data: bytes, tokens: list[Node], lang: str, options: Options
 ) -> tuple[bytes, dict[int, bytes], int, int, tuple[int, ...]]:
     names = {}
-    if options.naming and options.strength != "light":
+    formatting = options.formatting and BY_KEY[lang].support != "comments"
+    if BY_KEY[lang].support == "naming" and options.naming and options.strength != "light":
         names = local_edits(tokens, data, lang, options.strength == "deep")
     protected = _license_blocks(data, tokens) if options.comment_mode != "keep" else set()
     out = bytearray()
@@ -305,17 +415,20 @@ def _edit(
     removed: list[int] = []
     # Removing entire lines changes source locations. Leave placeholders for line-sensitive code.
     compact = options.comment_mode == "shorten" and not re.search(
-        rb"__LINE__|__builtin_LINE|source_location|#\s*line\b|\x60line\b|inspect\.|f_lineno|co_firstlineno",
+        rb"__LINE__|line!\s*\(|#line|__builtin_LINE|source_location|#\s*line\b|\x60line\b|inspect\.|f_lineno|co_firstlineno",
         data,
     )
     for index, node in enumerate(tokens):
         start, end = node.start_byte, node.end_byte
-        # Some grammars include CR, but not LF, in a line comment token.
-        if node.type == "comment" and data[end - 1 : end + 1] == b"\r\n":
-            end -= 1
+        # Some grammars include either CR or the entire newline in a comment.
+        if node.type in COMMENT_NODES:
+            if data[end - 1 : end] == b"\n":
+                end -= 1
+            if data[end - 1 : end + 1] == b"\r\n":
+                end -= 1
         raw = data[start:end]
         gap = data[last:start]
-        if options.formatting and options.strength == "deep" and node.type != "comment":
+        if formatting and options.strength == "deep" and node.type not in COMMENT_NODES:
             if last and data[last - 1 : last] == b"\n" and b"\n" not in gap:
                 aligned = _indent(b"\n" + gap, node, lang)[1:]
             else:
@@ -323,11 +436,14 @@ def _edit(
             spacing += int(aligned != gap)
             gap = aligned
         value = names.get(start, raw)
-        if node.type == "comment":
+        if node.type in COMMENT_NODES:
             value = raw if start in protected else _comment(raw, options.comment_mode, data, tokens, index)
+            if not value and lang == "latex":
+                # The percent sign also suppresses the line break.
+                value = b"%"
             if value != raw:
                 comments += 1
-            if not value:
+            if not value and lang not in {"html", "vue", "astro", "svelte", "xml"}:
                 suffix = re.compile(rb"[ \t]*\r?\n").match(data, end)
                 if (
                     compact
@@ -343,8 +459,8 @@ def _edit(
                     gap = gap.rstrip(b" \t")
                 elif not gap:
                     value = b" "
-        elif options.formatting and previous and previous.type != "comment" and not gap.strip(b" \t"):
-            if _needs_gap(previous, node, options.strength == "light") and gap != b" ":
+        elif formatting and previous and previous.type not in COMMENT_NODES and not gap.strip(b" \t"):
+            if _needs_gap(previous, node, options.strength == "light", lang, data) and gap != b" ":
                 gap = b" "
                 spacing += 1
         out.extend(gap)
@@ -367,21 +483,28 @@ def style_source(raw: bytes, suffix: str, options: Options) -> Styled:
         text = payload.decode(codec)
         if text.encode(codec) != payload or "\0" in text:
             raise UnsafeEdit("encoding")
-        data = text.encode("utf-8")
-        if lang == "cpp" and re.search(rb"\\\r?\n", data):
+        # The Vim grammar rejects CRLF. Normalize uniform Windows input for
+        # parsing and restore it only after the validation pass.
+        vim_crlf = lang == "vim" and "\r\n" in text and "\n" not in text.replace("\r\n", "")
+        data = (text.replace("\r\n", "\n") if vim_crlf else text).encode("utf-8")
+        if lang in _C_FAMILY and re.search(rb"\\\r?\n", data):
             raise UnsafeEdit("directive")
-        parser = Parser(LANGUAGES[lang], timeout_micros=250_000)
+        parser = Parser(grammar(lang), timeout_micros=250_000)
         tokens, shape = _inspect(parser, data, lang)
         output, names, comments, spacing, removed_lines = _edit(data, tokens, lang, options)
         if output == data:
             return Styled(raw, encoding=codec)
         revised, after = _inspect(parser, output, lang)
         expected = [
-            names.get(n.start_byte, data[n.start_byte : n.end_byte]) for n in tokens if n.type != "comment"
+            names.get(n.start_byte, data[n.start_byte : n.end_byte])
+            for n in tokens
+            if n.type not in COMMENT_NODES
         ]
-        actual = [output[n.start_byte : n.end_byte] for n in revised if n.type != "comment"]
+        actual = [output[n.start_byte : n.end_byte] for n in revised if n.type not in COMMENT_NODES]
         if shape != after or expected != actual:
             raise UnsafeEdit("validation")
+        if vim_crlf:
+            output = output.replace(b"\n", b"\r\n")
         return Styled(
             bom + output.decode("utf-8").encode(codec),
             encoding=codec,

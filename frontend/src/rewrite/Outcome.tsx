@@ -9,7 +9,7 @@ const reasons: Record<string, string> = {
   limit: '超出单文件处理限制，已保留原文',
   encoding: '编码无法安全转换，已保留原文',
   validation: '改写校验未通过，已回退到原文',
-  directive: '包含续行预处理指令，已保留原文',
+  directive: '包含需保留的特殊指令，已保留原文',
 }
 
 type Props = { file: File; result: Result }

@@ -3,7 +3,7 @@ import {
   CircleAlert, Download, FileArchive, FileCode2, FilePlus2, FolderUp,
   Info, LoaderCircle, RefreshCw, Sparkles, X,
 } from 'lucide-react'
-import { defaults, exampleFile, samples, getFormats, selectionError, sizeLabel, submitFile, type Formats, type Options, type Result } from './client'
+import { capabilities, defaults, exampleFile, languageFor, getFormats, selectionError, sizeLabel, submitFile, type Formats, type SourceLanguage, type Options, type Result } from './client'
 import { LanguageMarks } from './Artwork'
 import Settings from './Settings'
 import SiteChrome from './SiteChrome'
@@ -89,13 +89,27 @@ export default function Workspace() {
     }
   }
 
-  return <SiteChrome formats={formats}>{showFormats =>
+  function selectExample(item: SourceLanguage) {
+    select([exampleFile(item)], true)
+  }
+
+  const single = file && !file.name.toLowerCase().endsWith('.zip')
+  const language = single && formats ? languageFor(file.name, formats) : undefined
+  const extraSample = language && !formats?.languages.slice(0, 3).includes(language) ? language.name : undefined
+  const notice = result
+    ? (result.changed ? '请在使用前检查改动并运行项目测试' : '下载内容与原文件一致')
+    : language ? language.name + ' · ' + capabilities(language)
+    : single ? '该格式仅保留原件'
+    : file ? '按包内每份源码的格式分别处理'
+    : formats ? '支持 ' + formats.rewritable.length + ' 种源码扩展名' : '单个源文件或 ZIP 压缩包'
+
+  return <SiteChrome formats={formats} onSample={!busy && (!file || sample) ? selectExample : undefined}>{showFormats =>
     <form className="cs-panel" onSubmit={submit}>
       <section className="cs-upload" aria-label="文件上传">
         <div className="cs-heading">
           <h2><FolderUp />上传文件</h2>
           <button type="button" className="cs-text cs-sample" disabled={busy || !formats}
-            onClick={() => file ? input.current?.click() : select([exampleFile(samples['C++'])], true)}>
+            onClick={() => file ? input.current?.click() : formats && selectExample(formats.languages[0])}>
             {file ? <><RefreshCw />更换文件</> : <><FilePlus2 />使用示例</>}
           </button>
         </div>
@@ -121,8 +135,12 @@ export default function Workspace() {
             <strong>{file.name}</strong>
             <small>{sizeLabel(file.size)}{result?.changed ? ' → ' + sizeLabel(result.blob.size) : ''}</small>
             {sample && !busy && !result && <div className="cs-samples" aria-label="示例语言">
-              {Object.entries(samples).map(([label, item]) => <button key={label} type="button"
-                aria-pressed={file.name === item.name} onClick={() => select([exampleFile(item)], true)}>{label}</button>)}
+              {formats?.languages.slice(0, 3).map(item => <button key={item.name} type="button"
+                aria-pressed={language === item} onClick={() => selectExample(item)}>{item.name}</button>)}
+              <button type="button" onClick={showFormats} aria-label="切换更多语言示例"
+                aria-pressed={!!extraSample}>
+                {extraSample ? extraSample + ' ▾' : '···'}
+              </button>
             </div>}
             {busy && <button type="button" className="cs-text" onClick={cancel}>取消</button>}
             {result && <Outcome file={file} result={result} />}
@@ -136,12 +154,13 @@ export default function Workspace() {
       </section>
 
       <section className="cs-options" aria-label="处理设置">
-        <Settings value={options} onChange={updateOptions} disabled={busy} />
+        <Settings value={options} onChange={updateOptions} disabled={busy || (!!single && !language)}
+          naming={language?.naming ?? !single} formatting={language?.formatting ?? !single} />
         {result && file ? <a className="cs-primary" href={result.url} download={file.name}><Download />下载文件</a>
           : <button className="cs-primary" type="submit" disabled={busy || !formats}>
             {busy ? <><LoaderCircle className="cs-loading" />处理中</> : <><Sparkles />开始处理</>}
           </button>}
-        <p className="cs-notice"><Info />{result ? (result.changed ? '请在使用前检查改动并运行项目测试' : '下载内容与原文件一致') : '支持 C++、Python 和 Verilog 改写'}</p>
+        <p className="cs-notice"><Info />{notice}</p>
       </section>
     </form>
   }</SiteChrome>

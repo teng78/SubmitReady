@@ -12,9 +12,9 @@ const switches = [
   ['formatting', '整理代码排版', AlignLeft],
 ] as const
 
-type Props = { value: Options; disabled: boolean; onChange: (value: Options) => void }
+type Props = { naming: boolean; formatting: boolean; value: Options; disabled: boolean; onChange: (value: Options) => void }
 
-export default function Settings({ value, disabled, onChange }: Props) {
+export default function Settings({ value, disabled, onChange, naming, formatting }: Props) {
   return <>
     <div className="cs-heading">
       <h2><SlidersHorizontal />改写设置</h2>
@@ -22,7 +22,7 @@ export default function Settings({ value, disabled, onChange }: Props) {
         <RotateCcw />重置
       </button>
     </div>
-    <fieldset className="cs-level" disabled={disabled}>
+    <fieldset className="cs-level" disabled={disabled || !formatting}>
       <legend>改写强度</legend>
       <div>
         {levels.map(([key, label], index) => <label key={key}>
@@ -38,14 +38,16 @@ export default function Settings({ value, disabled, onChange }: Props) {
       </div>
     </fieldset>
     <div className="cs-switches">
-      {switches.map(([key, label, Icon]) =>
-        <label key={key} className={key === 'naming' && value.strength === 'light' ? 'cs-inactive' : ''}>
-          <Icon />{label}{key === 'naming' && value.strength === 'light' && <small>标准及以上</small>}
-          <input type="checkbox" role="switch" disabled={disabled || (key === 'naming' && value.strength === 'light')}
-            checked={value[key] && !(key === 'naming' && value.strength === 'light')}
-            onChange={() => onChange({ ...value, [key]: !value[key] })} />
+      {switches.map(([key, label, Icon]) => {
+        const supported = key === 'naming' ? naming : formatting
+        const inactive = !supported || (key === 'naming' && value.strength === 'light')
+        return <label key={key} className={inactive ? 'cs-inactive' : ''}>
+          <Icon />{label}{inactive && <small>{supported ? '标准及以上' : '不适用'}</small>}
+          <input type="checkbox" role="switch" aria-label={label} disabled={disabled || inactive}
+            checked={value[key] && !inactive} onChange={() => onChange({ ...value, [key]: !value[key] })} />
           <span className="cs-track"><span /></span>
-        </label>)}
+        </label>
+      })}
       <label>
         <MessageSquareText />代码注释
         <select aria-label="代码注释" disabled={disabled} value={value.comment_mode}

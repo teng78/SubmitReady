@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, ChevronRight, CircleHelp, Github, Menu, Moon, ShieldCheck, Sun, X } from 'lucide-react'
-import { sizeLabel, type Formats } from './client'
+import FormatCatalog from './FormatCatalog'
+import type { SourceLanguage, Formats } from './client'
 import { Waves } from './Artwork'
 
 const titles = { guide: '使用指南', privacy: '隐私说明', formats: '支持的格式', faq: '常见问题' }
 type Topic = keyof typeof titles
 
-function Details({ topic, formats, close }: { topic: Topic; formats?: Formats; close: () => void }) {
+type CatalogProps = { formats?: Formats; onSample?: (language: SourceLanguage) => void }
+
+function Details({ topic, formats, onSample, close }: CatalogProps & { topic: Topic; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current?.showModal() }, [])
-  return <dialog ref={ref} aria-labelledby="cs-info-title" className="cs-dialog" onClose={close}
+  return <dialog ref={ref} aria-labelledby="cs-info-title" className={topic === 'formats' ? 'cs-dialog cs-catalog' : 'cs-dialog'} onClose={close}
     onClick={(event) => { if (event.target === event.currentTarget) close() }}>
     <div>
       <div className="cs-heading">
@@ -19,21 +22,17 @@ function Details({ topic, formats, close }: { topic: Topic; formats?: Formats; c
       </div>
       {topic === 'guide' && <>
         <h3>选择一个文件</h3>
-        <p>点上传区选择源代码或 ZIP，也可以直接拖入文件。没有文件时，点击「使用示例」切换 C++、Python 或 Verilog 示例。</p>
+        <p>点上传区选择源代码或 ZIP，也可以直接拖入文件。点击「更多格式」可按语言或扩展名搜索并试用示例。Makefile 等特殊文件名也可以直接拖入。</p>
         <h3>设置改写偏好</h3>
-        <p>轻度只整理基础间距并按需处理注释。标准可缩短常见局部变量名，深度还尝试简写多词变量和对齐 C++、Verilog 代码块。Python 保留原有缩进。</p>
+        <p>每种语言可用的选项不同。轻度保留变量名，标准尝试简写局部变量，深度还可对齐部分 C、C++ 和 Verilog 代码块。仅支持注释的格式会保留排版和命名。</p>
         <h3>精简注释</h3>
         <p>当注释只是在复述附近的简单运算、返回或输出时，会自动删除。例如 a + b 上方的「计算两数之和」。解释进位、边界条件等原因的内容会保留。</p>
         <h3>下载原格式文件</h3>
         <p>点击「开始处理」上传。单文件可查看逐行改动，ZIP 显示改写和跳过的文件数。请下载后自行编译或测试。</p>
       </>}
-      {topic === 'formats' && (formats ? <>
-        <p>改写以下类型的源码，每份上限 {sizeLabel(formats.max_source_bytes)}。其他文件按原样返回。</p>
-        <div className="cs-exts">{formats.rewritable.map(ext => <code key={ext}>{ext}</code>)}</div>
-        <p>仅保留原件的代码类型</p>
-        <div className="cs-exts">{formats.extensions.filter(ext => ext !== '.zip' && !formats.rewritable.includes(ext)).map(ext => <code key={ext}>{ext}</code>)}</div>
-        <p>单次上传上限 {sizeLabel(formats.max_bytes)}。批量请用标准 ZIP，每包最多尝试改写 200 份源码，共 4 MB。超出部分、目录和附件会保留，不递归解压。</p>
-      </> : <p>格式列表暂时不可用，请返回上传区重试。</p>)}
+      {topic === 'formats' && (formats
+        ? <FormatCatalog formats={formats} onSample={onSample && (item => { onSample(item); close() })} />
+        : <p>格式列表暂时不可用，请返回上传区重试。</p>)}
       {topic === 'privacy' && <>
         <h3>点击「开始处理」才会上传</h3>
         <p>代码改写页将文件发送到本站处理，服务端不执行源码、不调用第三方模型，也不会将文件写入检查历史。临时上传文件随请求结束清理。</p>
@@ -43,7 +42,7 @@ function Details({ topic, formats, close }: { topic: Topic; formats?: Formats; c
       </>}
       {topic === 'faq' && <>
         <h3>为什么下载的代码没有变化？</h3>
-        <p>仅对匹配规则的 C++、Python 和 Verilog 源码进行改写。未命中规则、超出限制或解析失败的文件会保留原文。代码风格改写不保证 AI 检测分数。</p>
+        <p>点击「更多格式」查看各语言可用的规则。未命中规则、超出限制或解析失败的文件会保留原文。代码风格改写不保证 AI 检测分数。</p>
         <h3>怎么批量处理多个文件？</h3>
         <p>将整个项目打包为一个 ZIP 后上传。不要加密，也不要包含符号链接或重复路径。</p>
         <h3>文件名或编码会改变吗？</h3>
@@ -53,9 +52,9 @@ function Details({ topic, formats, close }: { topic: Topic; formats?: Formats; c
   </dialog>
 }
 
-type Props = { formats?: Formats; children: (showFormats: () => void) => ReactNode }
+type Props = CatalogProps & { children: (showFormats: () => void) => ReactNode }
 
-export default function SiteChrome({ formats, children }: Props) {
+export default function SiteChrome({ formats, onSample, children }: Props) {
   const [topic, setTopic] = useState<Topic>()
   const [menu, setMenu] = useState(false)
   const [dark, setDark] = useState(() => {
@@ -108,6 +107,6 @@ export default function SiteChrome({ formats, children }: Props) {
       <div><button onClick={() => setTopic('privacy')}>隐私说明</button>
       <button onClick={() => setTopic('faq')}><CircleHelp />常见问题</button></div>
     </footer>
-    {topic && <Details topic={topic} formats={formats} close={() => setTopic(undefined)} />}
+    {topic && <Details topic={topic} formats={formats} onSample={onSample} close={() => setTopic(undefined)} />}
   </div>
 }

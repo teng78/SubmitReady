@@ -1,4 +1,18 @@
-export type Formats = { extensions: string[]; max_bytes: number; rewritable: string[]; max_source_bytes: number }
+export type SourceLanguage = {
+  name: string
+  extensions: string[]
+  example: string
+  naming: boolean
+  formatting: boolean
+}
+export type Formats = {
+  extensions: string[]
+  max_bytes: number
+  rewritable: string[]
+  max_source_bytes: number
+  languages: SourceLanguage[]
+  filenames: Record<string, string>
+}
 export type Options = {
   strength: 'light' | 'standard' | 'deep'
   naming: boolean
@@ -14,29 +28,29 @@ export function sizeLabel(bytes: number) {
   return +(bytes / 1048576).toFixed(1) + ' MB'
 }
 
-export const samples = {
-  'C++': {
-    name: 'example.cpp',
-    code: '#include <iostream>\n\nint add(int a,int b) {\n    // 步骤 1：计算两数之和\n    int final_result=a+b;\n    return final_result;\n}\n\nint main() {\n    std::cout<<add(3, 4)<<std::endl;\n    return 0;\n}\n',
-  },
-  Python: {
-    name: 'example.py',
-    code: 'def add(a,b):\n    # 步骤 1：计算两数之和\n    final_result=a+b\n    return final_result\n\n\nprint(add(3,4))\n',
-  },
-  Verilog: {
-    name: 'example.v',
-    code: 'module adder(input [7:0] a,b,output [8:0] y);\n  // 步骤 1：保留进位\n  assign y=a+b;\nendmodule\n',
-  },
+export function exampleFile(language: SourceLanguage) {
+  return new File([language.example], 'example' + language.extensions[0], { type: 'text/plain' })
 }
 
-export function exampleFile(sample: typeof samples[keyof typeof samples]) {
-  return new File([sample.code], sample.name, { type: 'text/plain' })
+function suffix(filename: string, formats: Formats) {
+  const lower = filename.toLowerCase()
+  const dot = lower.lastIndexOf('.')
+  return formats.filenames[lower] ?? (dot > 0 ? lower.slice(dot) : '')
+}
+
+export function languageFor(filename: string, formats: Formats) {
+  const ext = suffix(filename, formats)
+  return formats.languages.find(item => item.extensions.includes(ext))
+}
+
+export function capabilities(language: SourceLanguage) {
+  return language.naming ? '命名 · 排版 · 注释' : language.formatting ? '排版 · 注释' : '仅注释'
 }
 
 export function selectionError(files: File[], formats: Formats) {
   if (files.length !== 1) return '每次可上传一个文件。多个文件请先打包成 ZIP。'
   const [file] = files
-  if (!formats.extensions.some((ext) => file.name.toLowerCase().endsWith(ext))) {
+  if (!formats.extensions.includes(suffix(file.name, formats))) {
     return '不支持这个文件类型，请选择代码文件或 ZIP 压缩包。'
   }
   if (file.size === 0) return '文件为空，请重新选择。'
@@ -47,7 +61,7 @@ export async function getFormats(signal: AbortSignal): Promise<Formats> {
   const response = await fetch('/api/rewrite/formats', { signal })
   if (!response.ok) throw new Error()
   const result = await response.json() as Formats
-  if (!result.extensions?.length || !result.max_bytes) throw new Error()
+  if (!result.extensions?.length || !result.max_bytes || !result.languages?.length || !result.filenames) throw new Error()
   return result
 }
 

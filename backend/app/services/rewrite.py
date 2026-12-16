@@ -12,13 +12,12 @@ from pathlib import PurePosixPath
 from typing import BinaryIO
 
 from app.services.extractor import ExtractionError, SafeExtractor
-from app.services.source_style import EXTENSIONS, MAX_SOURCE_BYTES, Options, Styled, style_source
+from app.services.source_languages import EXTENSIONS, SPECIAL_NAMES, SUPPORTED_FORMATS
+from app.services.source_style import MAX_SOURCE_BYTES, Options, Styled, style_source
 
-SUPPORTED_FORMATS = (
-    ".cpp .cc .cxx .hpp .hxx .c .h .v .vh .sv .svh .vhd .vhdl .py .pyw .java "
-    ".js .jsx .mjs .ts .tsx .vue .html .css .go .rs .cs .kt .kts .swift .rb "
-    ".php .lua .m .r .scala .sh .sql .dart .s .asm .zip"
-).split()
+
+def _suffix(path: PurePosixPath) -> str:
+    return SPECIAL_NAMES.get(path.name.lower(), path.suffix.lower())
 
 
 class RewriteError(Exception):
@@ -74,7 +73,7 @@ def _archive(report: Report, extractor: SafeExtractor, options: Options) -> None
                     raise RewriteError(400, "ZIP_METHOD", "请用标准 ZIP（存储或 Deflate）重新压缩。")
                 if is_dir and entry.file_size:
                     raise RewriteError(400, "INVALID_ZIP", "ZIP 目录条目无效。")
-                suffix = path.suffix.lower()
+                suffix = _suffix(path)
                 with archive.open(entry) as stream:
                     sample = stream.read(8192)
                     if (
@@ -126,7 +125,7 @@ def rewrite_upload(
     filename: str | None, stream: BinaryIO, extractor: SafeExtractor, options: Options
 ) -> Report:
     name = PurePosixPath((filename or "").replace("\\", "/")).name
-    suffix = PurePosixPath(name).suffix.lower()
+    suffix = _suffix(PurePosixPath(name))
     if suffix not in SUPPORTED_FORMATS or any(ord(char) < 32 for char in name):
         raise RewriteError(422, "UNSUPPORTED_FILE", "请选择支持的源代码文件或 ZIP 压缩包。")
     data = stream.read(extractor.max_zip_bytes + 1)

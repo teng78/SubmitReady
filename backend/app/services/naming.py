@@ -128,10 +128,77 @@ def _shorten(original: bytes, deep: bool) -> bytes | None:
     return None
 
 
+# For additional grammars, start with a deliberately narrow, auditable pattern:
+# a single local declaration followed immediately by a direct return of that name.
+_LOCAL_DECL = {
+    "java": "local_variable_declaration",
+    "javascript": "lexical_declaration",
+    "typescript": "lexical_declaration",
+    "tsx": "lexical_declaration",
+    "go": "short_var_declaration",
+    "rust": "let_declaration",
+    "csharp": "local_declaration_statement",
+    "kotlin": "property_declaration",
+    "swift": "property_declaration",
+}
+_LOCAL_CONTAINERS = {"block", "statement_block", "statements", "statement_list"}
+
+
+def _returned_local(nodes: list[Node], lang: str, source: bytes) -> bool:
+    if len(nodes) != 2:
+        return False
+    binding, use = nodes
+    declaration = binding.parent
+    while declaration and declaration.type in {
+        "variable_declarator",
+        "variable_declaration",
+        "expression_list",
+        "pattern",
+    }:
+        declaration = declaration.parent
+    if not declaration or declaration.type != _LOCAL_DECL[lang]:
+        return False
+    block = declaration.parent
+    if not block or block.type not in _LOCAL_CONTAINERS:
+        return False
+    statement = declaration.next_named_sibling
+    if not statement or statement.type not in {
+        "return_statement",
+        "expression_statement",
+        "jump_expression",
+        "control_transfer_statement",
+    }:
+        return False
+    if not (statement.start_byte <= use.start_byte and use.end_byte <= statement.end_byte):
+        return False
+    # Exclude destructuring, properties, types, delegates, closures and references
+    # inside the initializer. Do not rename an imported symbol on the RHS.
+    head = source[declaration.start_byte : binding.start_byte].strip()
+    if lang == "go":
+        if head:
+            return False
+    elif not re.fullmatch(
+        rb"(?:final\s+)?(?:let|var|const|val|int|long|float|double|short|bool|boolean|string|String|auto)",
+        head,
+    ):
+        return False
+    rest = source[binding.end_byte : declaration.end_byte].strip()
+    return (
+        bool(re.fullmatch(rb"(?::=|=)\s*[\w$]+(?:\s*[-+*/%]\s*[\w$]+)?\s*;?", rest))
+        and source[statement.start_byte : use.start_byte].strip() == b"return"
+        and source[use.end_byte : statement.end_byte].strip() in {b"", b";"}
+    )
+
+
 def local_edits(tokens: list[Node], source: bytes, lang: str, deep: bool) -> dict[int, bytes]:
-    if re.search(_UNSAFE[lang], source):
+    if lang == "c":
+        lang = "cpp"
+    if lang in _LOCAL_DECL:
+        if re.search(rb"\b(?:eval|with|nameof|reflection|dynamic|Function)\b|\\u|#(?:if|define)", source):
+            return {}
+    elif lang not in _UNSAFE or re.search(_UNSAFE[lang], source):
         return {}
-    identifier = "simple_identifier" if lang == "v" else "identifier"
+    identifier = "simple_identifier" if lang in {"v", "swift", "kotlin"} else "identifier"
     # Count lexical occurrences too: hidden uses inside formatted strings, directives
     # or other scopes disqualify a name. Avoid a whole-file search per candidate.
     words = Counter(re.findall(rb"[A-Za-z_]\w*", source))
@@ -149,6 +216,11 @@ def local_edits(tokens: list[Node], source: bytes, lang: str, deep: bool) -> dic
             continue
         new = _shorten(old, deep)
         if not new or new in taken:
+            continue
+        if lang in _LOCAL_DECL:
+            if _returned_local(nodes, lang, source):
+                taken.add(new)
+                edits.update((node.start_byte, new) for node in nodes)
             continue
         scope = _scope(nodes[0], lang)
         if not scope or not _binding(nodes[0], lang, scope):

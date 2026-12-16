@@ -30,7 +30,12 @@ All failures use this envelope:
 
 ## CodeShift source rewriting
 
-`GET /api/rewrite/formats` lists `extensions` accepted for upload, the `rewritable` subset, `max_bytes` (20 MiB by default) and `max_source_bytes` (512 KiB). Other accepted languages pass through unchanged.
+`GET /api/rewrite/formats` lists `extensions` accepted for upload, the `rewritable` subset, `max_bytes` (20 MiB by default) and `max_source_bytes` (512 KiB). The catalog includes two additional fields.
+
+- `languages` provides `name`, `extensions`, `example` (UTF-8 source text), and boolean `formatting` and `naming` capabilities for each source group. All groups support comment editing. The first extension is the suggested example suffix. The union of these groups equals `rewritable`.
+- `filenames` maps lowercase special basenames to their parser extensions, including `makefile` to `.mk` and `cmakelists.txt` to `.cmake`. This lookup precedes case-insensitive extension matching for both single uploads and ZIP members.
+
+The [catalog](../backend/app/services/source_languages.py) has 105 groups and 200 distinct source extensions. All 105 support comment processing, 57 also support spacing rules and 13 support conservative local identifier changes. Unsupported options are ignored per file. Assembly files with `.s` and `.asm` extensions are accepted for passthrough. The server loads bundled parsers on demand without fetching grammars at request time.
 
 `POST /api/rewrite` accepts a multipart form.
 

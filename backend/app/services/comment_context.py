@@ -6,7 +6,33 @@ import re
 
 from tree_sitter import Node
 
+COMMENT_NODES = {
+    "comment",
+    "Comment",
+    "line_comment",
+    "block_comment",
+    "multiline_comment",
+    "comment_line",
+    "js_comment",
+    "single_line_comment",
+}
 _STATEMENTS = {
+    "lexical_declaration",
+    "local_variable_declaration",
+    "variable_declaration",
+    "short_var_declaration",
+    "let_declaration",
+    "local_declaration_statement",
+    "property_declaration",
+    "val_definition",
+    "jump_expression",
+    "control_transfer_statement",
+    "assignment",
+    "assignment_statement",
+    "const_declaration",
+    "var_declaration",
+    "simple_concurrent_signal_assignment",
+    "Statement",
     "return_statement",
     "expression_statement",
     "declaration",
@@ -14,10 +40,10 @@ _STATEMENTS = {
     "blocking_assignment",
     "nonblocking_assignment",
 }
-_NAME = r"[A-Za-z_]\w*"
+_NAME = r"\$?[A-Za-z_]\w*"
 _VALUE = rf"(?:{_NAME}|\d+)"
 _BINARY = re.compile(
-    rf"(?:(?:return\s+)|(?:(?:assign|int|long|short|float|double|auto|unsigned|size_t)\s+)?{_NAME}\s*(?:=|<=)\s*)"
+    rf"(?:(?:return\s+)|(?:(?:assign|int|long|short|float|double|auto|unsigned|size_t|const|let|var|local|val|final)\s+)?{_NAME}\s*(?:=|<=|:=|<-)\s*)"
     rf"({_VALUE})\s*([+^])\s*({_VALUE})"
 )
 _SUM = re.compile(
@@ -63,10 +89,15 @@ def _neighbor(data: bytes, tokens: list[Node], index: int) -> str:
         node = tokens[index + 1]
     else:
         return ""
-    if node is None or node.type == "comment":
+    if node is None or node.type in COMMENT_NODES:
         return ""
     while node and node.type not in _STATEMENTS:
-        if node.type == "function_definition":
+        if node.type in {
+            "function_definition",
+            "function_declaration",
+            "method_declaration",
+            "function_item",
+        }:
             if trailing or node.start_byte != tokens[index + 1].start_byte:
                 return ""
             node = _simple_body(node, data)

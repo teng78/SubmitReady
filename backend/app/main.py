@@ -19,9 +19,10 @@ from app.services.check_service import CheckService, sha256_file
 from app.services.explanation import ExplanationProvider, TemplateExplanationProvider
 from app.services.extractor import ExtractionError, SafeExtractor
 from app.services.reports import ReportRepository, RunNotFoundError, export_json, export_markdown
-from app.services.rewrite import SUPPORTED_FORMATS, RewriteError, rewrite_upload
+from app.services.rewrite import RewriteError, rewrite_upload
 from app.services.rules import InvalidRuleError, RuleConflictError, RuleNotFoundError, RuleService
-from app.services.source_style import EXTENSIONS, MAX_SOURCE_BYTES, Options
+from app.services.source_languages import EXTENSIONS, LANGUAGES, SPECIAL_NAMES, SUPPORTED_FORMATS
+from app.services.source_style import MAX_SOURCE_BYTES, Options
 
 
 def error_response(
@@ -81,6 +82,8 @@ def create_app(
     def rewrite_formats() -> dict[str, object]:
         return {
             "extensions": SUPPORTED_FORMATS,
+            "languages": [item.public() for item in LANGUAGES],
+            "filenames": SPECIAL_NAMES,
             "max_bytes": settings.max_upload_bytes,
             "rewritable": sorted(EXTENSIONS),
             "max_source_bytes": MAX_SOURCE_BYTES,
