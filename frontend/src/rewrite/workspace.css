@@ -73,7 +73,6 @@
 .cs-nav :is(a,button) { display: inline-flex; align-items: center; gap: 3px; font-size: 15px; font-weight: 500; color: var(--cs-muted); position: relative; padding: 0 1px; }
 .cs-nav [aria-current="page"] { color: var(--cs-blue); font-weight: 650; }
 .cs-nav [aria-current="page"]::after { content: ""; position: absolute; bottom: -1px; height: 3px; background: var(--cs-accent); inset-inline: 0; border-radius: 3px 3px 0 0; }
-.cs-nav .lucide { width: 15px; height: 15px; }
 .cs-actions, .cs-footer div, .cs-footer button, .cs-safety button { display: flex; align-items: center; }
 .cs-actions { margin-left: auto; gap: 18px; }
 .cs-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; color: var(--cs-muted); border-radius: 10px; }

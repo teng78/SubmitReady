@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, ChevronRight, CircleHelp, Github, Menu, Moon, ShieldCheck, Sun, X } from 'lucide-react'
+import { ChevronRight, CircleHelp, Github, Menu, Moon, ShieldCheck, Sun, X } from 'lucide-react'
 import FormatCatalog from './FormatCatalog'
 import type { SourceLanguage, Formats } from './client'
 import { Waves } from './Artwork'
@@ -35,10 +35,8 @@ function Details({ topic, formats, onSample, close }: CatalogProps & { topic: To
         : <p>格式列表暂时不可用，请返回上传区重试。</p>)}
       {topic === 'privacy' && <>
         <h3>点击「开始处理」才会上传</h3>
-        <p>代码改写页将文件发送到本站处理，服务端不执行源码、不调用第三方模型，也不会将文件写入检查历史。临时上传文件随请求结束清理。</p>
+        <p>文件仅用于本次改写。服务端不执行源码，也不调用第三方模型。请求结束后会清理临时上传文件。</p>
         <p>更换文件或关闭页面后，浏览器将释放当前下载链接。请勿上传含密钥或个人隐私的文件。</p>
-        <h3>提交检查台独立运行</h3>
-        <p>旧版检查台会保存检查报告及项目文件。你可以在检查台的历史记录中删除它们。</p>
       </>}
       {topic === 'faq' && <>
         <h3>为什么下载的代码没有变化？</h3>
@@ -70,7 +68,6 @@ export default function SiteChrome({ formats, onSample, children }: Props) {
         <nav className="cs-nav" aria-label="主导航" id="cs-nav" data-open={menu}>
           <Link to="/" aria-current="page" onClick={() => setMenu(false)}>代码改写</Link>
           <button onClick={() => { setTopic('guide'); setMenu(false) }}>使用指南</button>
-          <Link to="/check">提交检查<ArrowUpRight /></Link>
         </nav>
         <div className="cs-actions">
           <a className="cs-icon" href="https://github.com/teng78/SubmitReady" aria-label="GitHub 仓库" title="GitHub 仓库" target="_blank" rel="noreferrer">

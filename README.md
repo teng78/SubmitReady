@@ -54,16 +54,9 @@
 
 尽量保留 UTF-8、带 BOM 的 UTF-16 和常见中文编码，以及原始换行。代码改写不会执行源码、调用第三方模型或写入检查历史。临时上传数据随请求结束清理。格式查询方式与响应字段见 [API 文档](docs/API.md)。
 
-## 原有 SubmitReady 检查台
+## 保留的 SubmitReady 后端
 
-首页导航的「提交检查」链接指向 `/check`。原有检查流程会单独保存项目和报告，可在历史记录中删除。
-
-- 安全 ZIP 导入：上传/文件数/展开体积限制，Zip Slip、绝对路径、符号链接、重复项和损坏包拦截。
-- 版本化 YAML 规则：C、C++、Python 内置规则，严格 Pydantic 校验，自定义规则导入。
-- 确定性检查：必需/禁止文件、层级、空文件、大小、临时文件、语言和敏感信息。
-- 受控执行：命令参数数组、超时、输出截断、环境白名单；默认关闭不可信代码执行。
-- 报告与历史：SQLite 持久化，Web 详情、JSON/Markdown 导出、删除和重复提交区分。
-- 辅助解释：默认模板 Provider，单次输入/输出，不读完整源码，不调用真实网络服务。
+检查台已从网站移除。原有检查、规则和历史报告页面的书签会返回代码改写首页。后端接口和已有记录保留，详见 [API 文档](docs/API.md)。
 
 ## 架构
 
@@ -97,7 +90,7 @@ flowchart LR
 docker compose up --build
 ```
 
-访问 [代码改写首页](http://localhost:8080) 或 [提交检查台](http://localhost:8080/check)。
+访问 [代码改写首页](http://localhost:8080)。
 
 停止并清理容器：
 
@@ -171,13 +164,7 @@ Windows PowerShell：
 
 如果已使用 pnpm 安装前端依赖，在后端虚拟环境中运行 `python scripts/test_all.py --skip-install`，可直接执行静态检查、测试、凭据扫描和生产构建。
 
-## 提交检查台演示
-
-1. 生成确定性样例：`python scripts/generate_examples.py`。
-2. 在导航中进入「提交检查」，点击「开始检查」。
-3. 选择 `Python Course Assignment`，上传 `examples/generated/python-pass.zip`。
-4. 查看通过/警告/失败/跳过统计和安全边界提示。
-5. 导出 Markdown，再到“历史记录”查看并删除本次运行。
+## 原版检查 API 演示
 
 应用已启动时可自动验证 API 路径：
 
@@ -191,11 +178,11 @@ python scripts/demo.py --base-url http://localhost:8080
 python scripts/demo.py
 ```
 
-完整话术与故障演示见 [演示文档](docs/DEMO.md)。没有示例账号：本版本是单机、无登录应用。
+旧版界面演示归档在 [演示文档](docs/DEMO.md)。
 
 ## 规则配置
 
-规则是 schema version 1 的 YAML。内置示例位于 `examples/rules/`，Web“规则管理”页可以下载模板并导入自定义规则。命令必须是参数数组，不能由网页直接输入；同 ID 不覆盖。完整字段、范围和危险命令策略见 [SPEC](docs/SPEC.md) 与 [API 文档](docs/API.md)。
+检查 API 使用 schema version 1 的 YAML 规则，内置示例位于 `examples/rules/`。模板下载和规则导入见 [API 文档](docs/API.md)，字段和命令限制见 [SPEC](docs/SPEC.md)。
 
 ## AI 功能与凭据
 
@@ -221,7 +208,7 @@ python scripts/demo.py
 
 ```text
 backend/        FastAPI、规则、解压、检查、Runner、SQLite、pytest
-frontend/       React/TypeScript、六页 UI、Vitest
+frontend/       React/TypeScript 代码改写工作台、Vitest
 examples/       三份规则、七类项目、八个 ZIP 夹具
 scripts/        测试、样例、演示、凭据扫描脚本
 docker/         后端/前端镜像与 nginx 配置

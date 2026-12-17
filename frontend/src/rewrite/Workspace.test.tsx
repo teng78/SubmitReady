@@ -20,10 +20,10 @@ const formats = {
   ],
 }
 
-function mount(post: (init: RequestInit) => Promise<Response>) {
+function mount(post: (init: RequestInit) => Promise<Response>, path = '/') {
   vi.stubGlobal('fetch', vi.fn((path: string, init: RequestInit) =>
     path === '/api/rewrite/formats' ? Promise.resolve(Response.json(formats)) : post(init)))
-  render(<MemoryRouter><App /></MemoryRouter>)
+  render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
   return screen.findByLabelText('选择代码文件或 ZIP 压缩包')
 }
 
@@ -44,6 +44,29 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('代码风格改写', () => {
+  it('导航和隐私说明不再展示提交检查', async () => {
+    await mount(vi.fn())
+    expect(screen.getByRole('navigation')).not.toHaveTextContent('提交检查')
+    await userEvent.click(screen.getByRole('button', { name: '隐私说明' }))
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/检查台|检查历史/)
+  })
+
+  it.each(['/check', '/new', '/history', '/rules', '/runs/old', '/runs/old/report'])(
+    '旧地址 %s 返回改写工作台，不请求检查接口', async path => {
+      const otherRequests = vi.fn()
+      await mount(otherRequests, path)
+      expect(screen.getByRole('button', { name: '开始处理' })).toBeEnabled()
+      expect(otherRequests).not.toHaveBeenCalled()
+    },
+  )
+
+  it('未知地址显示独立的 404 页面', () => {
+    render(<MemoryRouter initialEntries={['/not-found']}><App /></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: '页面不存在' })).toBeVisible()
+    expect(screen.getByRole('link', { name: '返回首页' })).toHaveAttribute('href', '/')
+    expect(screen.queryByRole('navigation')).toBeNull()
+  })
+
   it('提交选择的参数并提供同名下载，替换时释放原文件', async () => {
     const post = vi.fn<(request: RequestInit) => Promise<Response>>(async request => success(request))
     const input = await mount(post)
