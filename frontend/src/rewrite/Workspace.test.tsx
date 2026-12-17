@@ -11,9 +11,9 @@ const formats = {
   rewritable: ['.v', '.py', '.cpp', '.ts', '.cts', '.sh', '.mk'],
   filenames: { makefile: '.mk' },
   languages: [
-    { name: 'C++', extensions: ['.cpp'], example: 'int sum=3+4;', formatting: true, naming: true },
-    { name: 'Python', extensions: ['.py'], example: 'x=3+4', formatting: true, naming: true },
-    { name: 'Verilog', extensions: ['.v'], example: 'module m; endmodule', formatting: true, naming: true },
+    { name: 'C++', refactors: ['inline', 'update', 'choice'], extensions: ['.cpp'], example: 'int sum=3+4;', formatting: true, naming: true },
+    { name: 'Python', refactors: ['inline', 'range', 'collect'], extensions: ['.py'], example: 'x=3+4', formatting: true, naming: true },
+    { name: 'Verilog', refactors: ['slice', 'repeat'], extensions: ['.v'], example: 'module m; endmodule', formatting: true, naming: true },
     { name: 'TypeScript', extensions: ['.ts', '.cts'], example: 'const x=3+4', formatting: true, naming: true },
     { name: 'Bash', extensions: ['.sh'], example: '# Step 1: test', formatting: false, naming: false },
     { name: 'Make', extensions: ['.mk'], example: '# Step 1: test', formatting: false, naming: false },
@@ -196,4 +196,50 @@ it('格式查询支持特殊文件名和无匹配结果', async () => {
   await userEvent.clear(search)
   await userEvent.type(search, 'notalanguage')
   expect(screen.getByText(/没有匹配的格式/)).toBeVisible()
+})
+
+it('按语言与强度展示可选的结构规则，提交所选规则并显示改写数量', async () => {
+  const post = vi.fn(async (request: RequestInit) => {
+    const response = success(request)
+    response.headers.set('X-Refactor-Counts', '{"range":2,"collect":1}')
+    response.headers.set('X-Refactor-Lines', '[[2,"range"],[6,"range"],[10,"collect"]]')
+    return response
+  })
+  const input = await mount(post)
+  await userEvent.upload(input, new File(['print(1)'], 'test.py'))
+  const toggle = screen.getByRole('switch', { name: '优化代码结构' })
+  expect(toggle).toBeChecked()
+  await userEvent.click(screen.getByRole('radio', { name: '轻度' }))
+  expect(toggle).toBeDisabled()
+  expect(toggle).not.toBeChecked()
+  await userEvent.click(screen.getByRole('radio', { name: '标准' }))
+  await userEvent.click(screen.getByRole('button', { name: '选择结构规则' }))
+  expect(screen.queryByText('合并连续位段')).toBeNull()
+  expect(screen.getByRole('checkbox', { name: '生成列表推导式' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: '切换到深度' }))
+  expect(screen.getByRole('checkbox', { name: '生成列表推导式' })).toBeChecked()
+  await userEvent.click(screen.getByRole('checkbox', { name: '直接返回表达式' }))
+  await userEvent.click(screen.getByRole('button', { name: '完成' }))
+  await userEvent.click(screen.getByRole('button', { name: '开始处理' }))
+  const selected = (post.mock.calls[0][0].body as FormData).get('refactors')
+  expect(String(selected).split(',').sort()).toEqual(['collect', 'range'])
+  expect(await screen.findByText('3 处结构改写')).toBeVisible()
+  await userEvent.click(toggle)
+  expect(screen.queryByRole('link', { name: '下载文件' })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: '开始处理' }))
+  expect((post.mock.calls[1][0].body as FormData).get('refactors')).toBe('off')
+})
+
+it('ZIP 显示结构改写分类统计，兼容没有新响应头的服务', async () => {
+  const input = await mount(async request => {
+    const response = success(request)
+    response.headers.set('X-Refactor-Counts','{"slice":2,"inline":3}')
+    return response
+  })
+  await userEvent.upload(input, new File(['zip'], 'all.zip'))
+  await userEvent.click(screen.getByRole('button', { name: '开始处理' }))
+  expect(await screen.findByText('5 处结构改写')).toBeVisible()
+  expect(screen.getByText('合并连续位段 × 2')).toBeVisible()
+  expect(screen.getByText('直接返回表达式 × 3')).toBeVisible()
+  expect(screen.queryByRole('button', {name:'查看改动'})).toBeNull()
 })

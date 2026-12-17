@@ -6,6 +6,7 @@ import {
 import { capabilities, defaults, exampleFile, languageFor, getFormats, selectionError, sizeLabel, submitFile, type Formats, type SourceLanguage, type Options, type Result } from './client'
 import { LanguageMarks } from './Artwork'
 import Settings from './Settings'
+import { selectedRules } from './rules'
 import SiteChrome from './SiteChrome'
 import Outcome from './Outcome'
 import './workspace.css'
@@ -75,7 +76,8 @@ export default function Workspace() {
     setBusy(true)
     setError('')
     try {
-      const response = await submitFile(file, options, controller.signal)
+      const refactors = selectedRules(options, available).map(rule => rule.id).join(',') || 'off'
+      const response = await submitFile(file, { ...options, refactors }, controller.signal)
       if (!controller.signal.aborted) setResult({ ...response, url: URL.createObjectURL(response.blob) })
     } catch (failure) {
       if (!controller.signal.aborted) {
@@ -95,6 +97,7 @@ export default function Workspace() {
 
   const single = file && !file.name.toLowerCase().endsWith('.zip')
   const language = single && formats ? languageFor(file.name, formats) : undefined
+  const available = single ? language?.refactors ?? [] : formats?.languages.flatMap(item => item.refactors ?? []) ?? []
   const extraSample = language && !formats?.languages.slice(0, 3).includes(language) ? language.name : undefined
   const notice = result
     ? (result.changed ? '请在使用前检查改动并运行项目测试' : '下载内容与原文件一致')
@@ -154,7 +157,7 @@ export default function Workspace() {
       </section>
 
       <section className="cs-options" aria-label="处理设置">
-        <Settings value={options} onChange={updateOptions} disabled={busy || (!!single && !language)}
+        <Settings available={available} language={language?.name} value={options} onChange={updateOptions} disabled={busy || (!!single && !language)}
           naming={language?.naming ?? !single} formatting={language?.formatting ?? !single} />
         {result && file ? <a className="cs-primary" href={result.url} download={file.name}><Download />下载文件</a>
           : <button className="cs-primary" type="submit" disabled={busy || !formats}>

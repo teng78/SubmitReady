@@ -7,7 +7,8 @@ import io
 import shutil
 import zipfile
 import zlib
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import BinaryIO
 
@@ -41,6 +42,8 @@ class Report:
     reason: str = ""
     encoding: str = ""
     removed_lines: tuple[int, ...] = ()
+    refactor_counts: Counter[str] = field(default_factory=Counter)
+    refactor_lines: tuple[tuple[int, str], ...] = ()
 
     def record(self, styled: Styled, changed: bool) -> None:
         self.code_files += 1
@@ -49,7 +52,9 @@ class Report:
         self.renamed += styled.renamed
         self.comments += styled.comments
         self.spacing += styled.spacing
+        self.refactor_counts.update(rule for _, rule in styled.refactors)
         if not self.archive:
+            self.refactor_lines = styled.refactors
             self.reason = styled.reason
             self.encoding = styled.encoding
             self.removed_lines = styled.removed_lines

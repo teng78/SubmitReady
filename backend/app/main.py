@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shutil
 import tempfile
 import uuid
@@ -18,6 +19,7 @@ from app.runners.controlled import ControlledRunner
 from app.services.check_service import CheckService, sha256_file
 from app.services.explanation import ExplanationProvider, TemplateExplanationProvider
 from app.services.extractor import ExtractionError, SafeExtractor
+from app.services.refactor import RULES
 from app.services.reports import ReportRepository, RunNotFoundError, export_json, export_markdown
 from app.services.rewrite import RewriteError, rewrite_upload
 from app.services.rules import InvalidRuleError, RuleConflictError, RuleNotFoundError, RuleService
@@ -98,10 +100,17 @@ def create_app(
         comments: bool = Form(True),
         structure: bool | None = Form(None),
         formatting: bool | None = Form(None),
+        refactors: str = Form("off", max_length=150),
         comment_mode: Literal["keep", "shorten", "remove"] | None = Form(None),
     ) -> Response:
         """Apply non-executing syntax-aware source edits to one file or ZIP."""
+        selected = frozenset(
+            RULES if refactors == "all" else [] if refactors == "off" else refactors.split(",")
+        )
+        if not selected.issubset(RULES):
+            return error_response(422, "INVALID_REFACTOR", "不支持的结构改写规则。", request)
         options = Options(
+            refactors=selected,
             strength=strength,
             naming=naming,
             comment_mode=comment_mode or ("shorten" if comments else "keep"),
@@ -126,6 +135,8 @@ def create_app(
                 "X-Renamed-Symbols": str(result.renamed),
                 "X-Edited-Comments": str(result.comments),
                 "X-Spacing-Edits": str(result.spacing),
+                "X-Refactor-Counts": json.dumps(result.refactor_counts, separators=(",", ":")),
+                "X-Refactor-Lines": json.dumps(result.refactor_lines, separators=(",", ":")),
                 "X-Rewrite-Reason": result.reason,
                 "X-Source-Encoding": result.encoding,
                 # Bound header size to the first 300 preview rows plus one overflow marker.

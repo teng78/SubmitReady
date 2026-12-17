@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, FileDiff, Info, X } from 'lucide-react'
 import type { Result } from './client'
-import { changedRows, previewLimit, type Change } from './compare'
+import { changedRows, groupChanges, previewLimit, type Change } from './compare'
 
 const reasons: Record<string, string> = {
   unsupported: '该语言暂不支持改写，已保留原文',
@@ -13,6 +13,12 @@ const reasons: Record<string, string> = {
 }
 
 type Props = { file: File; result: Result }
+
+function Summary({ result }: { result: Result }) {
+  return <div className="cs-rule-summary">
+    {result.structure.summary.map(({ title, count }) => <span key={title}>{title} × {count}</span>)}
+  </div>
+}
 
 async function compare({ file, result }: Props) {
   const decoder = new TextDecoder(result.encoding, { fatal: true })
@@ -41,14 +47,20 @@ function Diff({ file, result, close }: Props & { close: () => void }) {
         <button type="button" className="cs-icon" onClick={close} aria-label="关闭"><X /></button>
       </div>
       <p>{file.name} · {result.renamed} 个变量 · {result.comments} 处注释 · {result.spacing} 处排版</p>
+      {result.structure.total > 0 && <Summary result={result} />}
       {failed ? <p role="alert">浏览器无法预览此编码，请下载后查看。</p> :
         !changes ? <p>正在读取改动…</p> : <>
           <p>{changes.length > previewLimit ? '仅展示前 300 行改动' : '共 ' + changes.length + ' 行改动'}。红色为原文，绿色为改写结果。</p>
           <div className="cs-lines" tabIndex={0}>
-            {changes.slice(0, previewLimit).map(row => <div key={row.line}>
-              <pre><span>{row.line} −</span>{row.before}</pre>
-              {row.revisedLine !== undefined && <pre><span>{row.revisedLine} +</span>{row.after}</pre>}
-            </div>)}
+            {groupChanges(changes, result.structure.byLine).map(({ rows, labels }) => {
+              const [first] = rows
+              return <div key={first.line}>
+                {labels.length > 0 && <div className="cs-rule-tag">{labels.join(' · ')}</div>}
+                {rows.map(row => <pre key={row.line}><span>{row.line} −</span>{row.before}</pre>)}
+                {first.revisedLine !== undefined &&
+                  <pre className="cs-revised"><span>{first.revisedLine} +</span>{first.after}</pre>}
+              </div>
+            })}
           </div>
         </>}
     </div>
@@ -67,6 +79,10 @@ export default function Outcome({ file, result }: Props) {
       {result.changed ? <CircleCheck /> : <Info />}{message}
       {!archive && result.changed > 0 && <button className="cs-text" type="button" onClick={() => setShow(true)}>查看改动</button>}
     </div>
+    {result.structure.total > 0 && <>
+      <div className="cs-rule-total">{result.structure.total} 处结构改写</div>
+      {archive && <Summary result={result} />}
+    </>}
     {show && <Diff file={file} result={result} close={() => setShow(false)} />}
   </>
 }

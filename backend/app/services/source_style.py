@@ -10,6 +10,7 @@ from typing import Literal
 
 from tree_sitter import Node, Parser
 
+from app.services import refactor
 from app.services.comment_context import COMMENT_NODES, repeats_statement
 from app.services.naming import local_edits
 from app.services.source_languages import BY_KEY, EXTENSIONS, grammar
@@ -24,6 +25,7 @@ class Options:
     naming: bool = True
     comment_mode: Literal["keep", "shorten", "remove"] = "shorten"
     formatting: bool = True
+    refactors: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -35,6 +37,7 @@ class Styled:
     comments: int = 0
     spacing: int = 0
     removed_lines: tuple[int, ...] = ()
+    refactors: tuple[tuple[int, str], ...] = ()
 
 
 class UnsafeEdit(Exception):
@@ -109,7 +112,9 @@ _OPAQUE = {
 }
 
 
-def _inspect(parser: Parser, data: bytes, lang: str) -> tuple[list[Node], list[tuple[int, str]]]:
+def _inspect(
+    parser: Parser, data: bytes, lang: str, initial_rules: frozenset[str] = frozenset()
+) -> tuple[Node, list[Node], list[tuple[int, str]]]:
     if lang == "v" and b'"' in data:
         # The Verilog grammar can interpret // within a literal as a comment.
         # Mask slashes only for parsing. All offsets and emitted bytes stay original.
@@ -121,10 +126,12 @@ def _inspect(parser: Parser, data: bytes, lang: str) -> tuple[list[Node], list[t
         )
     tree = parser.parse(data)
     root = tree.root_node
-    if root.has_error:
-        raise UnsafeEdit("syntax")
     if root.descendant_count > 60_000:
         raise UnsafeEdit("limit")
+    if root.has_error and not (
+        lang == "v" and initial_rules and refactor.verilog_concat_errors(root, data, initial_rules)
+    ):
+        raise UnsafeEdit("syntax")
     tokens = []
     shape = []
     stack = [(root, 0)]
@@ -160,7 +167,7 @@ def _inspect(parser: Parser, data: bytes, lang: str) -> tuple[list[Node], list[t
             stack.extend((child, depth + 1) for child in reversed(node.children))
     if lang == "py":
         ast.parse(data.decode("utf-8"))
-    return tokens, shape
+    return root, tokens, shape
 
 
 _KEEP = re.compile(
@@ -414,10 +421,7 @@ def _edit(
     comments = spacing = 0
     removed: list[int] = []
     # Removing entire lines changes source locations. Leave placeholders for line-sensitive code.
-    compact = options.comment_mode == "shorten" and not re.search(
-        rb"__LINE__|line!\s*\(|#line|__builtin_LINE|source_location|#\s*line\b|\x60line\b|inspect\.|f_lineno|co_firstlineno",
-        data,
-    )
+    compact = options.comment_mode == "shorten" and not refactor.line_sensitive(data)
     for index, node in enumerate(tokens):
         start, end = node.start_byte, node.end_byte
         # Some grammars include either CR or the entire newline in a comment.
@@ -490,19 +494,33 @@ def style_source(raw: bytes, suffix: str, options: Options) -> Styled:
         if lang in _C_FAMILY and re.search(rb"\\\r?\n", data):
             raise UnsafeEdit("directive")
         parser = Parser(grammar(lang), timeout_micros=250_000)
-        tokens, shape = _inspect(parser, data, lang)
+        requested = options.refactors if options.strength != "light" else frozenset()
+        root, tokens, shape = _inspect(parser, data, lang, requested)
+        edits = refactor.plan(root, data, lang, requested, options.strength == "deep", _OPAQUE)
+        if root.has_error and not edits:
+            raise UnsafeEdit("syntax")
+        if edits:
+            candidate = refactor.apply(data, edits)
+            revised_root, new_tokens, new_shape = _inspect(parser, candidate, lang)
+            if not refactor.valid(data, candidate, tokens, new_tokens, revised_root, edits):
+                raise UnsafeEdit("validation")
+            data, tokens, shape = candidate, new_tokens, new_shape
+
         output, names, comments, spacing, removed_lines = _edit(data, tokens, lang, options)
-        if output == data:
+        if output == data and not edits:
             return Styled(raw, encoding=codec)
-        revised, after = _inspect(parser, output, lang)
-        expected = [
-            names.get(n.start_byte, data[n.start_byte : n.end_byte])
-            for n in tokens
-            if n.type not in COMMENT_NODES
-        ]
-        actual = [output[n.start_byte : n.end_byte] for n in revised if n.type not in COMMENT_NODES]
-        if shape != after or expected != actual:
-            raise UnsafeEdit("validation")
+        if output != data:
+            _, revised, after = _inspect(parser, output, lang)
+            expected = [
+                names.get(n.start_byte, data[n.start_byte : n.end_byte])
+                for n in tokens
+                if n.type not in COMMENT_NODES
+            ]
+            actual = [output[n.start_byte : n.end_byte] for n in revised if n.type not in COMMENT_NODES]
+            if shape != after or expected != actual:
+                raise UnsafeEdit("validation")
+        if edits:
+            removed_lines = refactor.remap(edits, removed_lines)
         if vim_crlf:
             output = output.replace(b"\n", b"\r\n")
         return Styled(
@@ -512,6 +530,7 @@ def style_source(raw: bytes, suffix: str, options: Options) -> Styled:
             comments=comments,
             spacing=spacing,
             removed_lines=removed_lines,
+            refactors=tuple((edit.line, edit.rule) for edit in edits),
         )
     except UnsafeEdit as exc:
         return Styled(raw, str(exc))

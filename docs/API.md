@@ -32,10 +32,10 @@ All failures use this envelope:
 
 `GET /api/rewrite/formats` lists `extensions` accepted for upload, the `rewritable` subset, `max_bytes` (20 MiB by default) and `max_source_bytes` (512 KiB). The catalog includes two additional fields.
 
-- `languages` provides `name`, `extensions`, `example` (UTF-8 source text), and boolean `formatting` and `naming` capabilities for each source group. All groups support comment editing. The first extension is the suggested example suffix. The union of these groups equals `rewritable`.
+- `languages` provides `name`, `extensions`, `example` (UTF-8 source text), a `refactors` array of supported structural rule IDs, and boolean `formatting` and `naming` capabilities for each source group. All groups support comment editing. The first extension is the suggested example suffix. The union of these groups equals `rewritable`.
 - `filenames` maps lowercase special basenames to their parser extensions, including `makefile` to `.mk` and `cmakelists.txt` to `.cmake`. This lookup precedes case-insensitive extension matching for both single uploads and ZIP members.
 
-The [catalog](../backend/app/services/source_languages.py) has 105 groups and 200 distinct source extensions. All 105 support comment processing, 57 also support spacing rules and 13 support conservative local identifier changes. Unsupported options are ignored per file. Assembly files with `.s` and `.asm` extensions are accepted for passthrough. The server loads bundled parsers on demand without fetching grammars at request time.
+The [catalog](../backend/app/services/source_languages.py) has 105 groups and 200 distinct source extensions. All 105 support comment processing, 57 also support spacing rules and 13 support conservative local identifier changes and language-specific structural rules. Unsupported options are ignored per file. Assembly files with `.s` and `.asm` extensions are accepted for passthrough. The server loads bundled parsers on demand without fetching grammars at request time.
 
 `POST /api/rewrite` accepts a multipart form.
 
@@ -45,7 +45,16 @@ The [catalog](../backend/app/services/source_languages.py) has 105 groups and 20
 | `strength` | `light`, `standard`, `deep` | `standard` |
 | `naming` | Boolean, ignored for light | `true` |
 | `formatting` | Boolean | `true` |
+| `refactors` | `off`, `all` or a comma-separated list of rule IDs | `off` |
 | `comment_mode` | `keep`, `shorten`, `remove` | `shorten` |
+
+The web client enables applicable structural rules by default. API clients opt in. Unknown rule IDs return 422. Each file uses the intersection of the requested IDs, the language catalog and the selected strength.
+
+- Light skips structural edits.
+- Standard enables `inline` (direct return), `boolean` (boolean returns), `range` (default Python range arguments), `update` (loop counter updates), `slice` (contiguous descending Verilog input slices) and `repeat` (repeated concatenation).
+- Deep additionally enables `choice` (conditional returns), `guards` (nested conditions) and `collect` (Python list comprehension).
+
+Each source is limited to 96 non-overlapping structural edits. An edit that combines several statements is counted once. For example, `collect` may also omit default arguments if `range` is enabled. The service reparses the result and checks replacement boundaries and unchanged tokens before applying style edits. A failed check returns the original source. These checks cannot establish semantic equivalence.
 
 Legacy booleans `comments` (shorten/keep) and `structure` (formatting) apply only if the corresponding new field is absent. Shorten drops a standalone comment line when it restates a recognized adjacent statement, and strips template prefixes from other eligible comments. It preserves line positions for recognized source-location constructs. Remove applies to ordinary comments. The service keeps recognized notices and tool directives. Uploaded code is never run by this endpoint.
 
@@ -58,6 +67,8 @@ The response uses `Content-Disposition: attachment` with the UTF-8 basename, `Ca
 | `X-Code-Files` | Recognized nonempty source files |
 | `X-Changed-Files`, `X-Skipped-Files` | Modified files and files passed through without processing. Subtract both from the total for files checked with no changes. |
 | `X-Renamed-Symbols`, `X-Edited-Comments`, `X-Spacing-Edits` | Counts of applied edits, aggregated for ZIP |
+| `X-Refactor-Counts` | JSON object mapping applied rule IDs to counts, aggregated across ZIP entries. Empty object if none. |
+| `X-Refactor-Lines` | JSON array of pairs such as `[[3,"inline"],[9,"choice"]]` using 1-based start lines in the input. Empty array for ZIP. |
 | `X-Rewrite-Reason` | Single-file fallback reason, if any. Values include `unsupported`, `limit`, `encoding`, `directive`, `syntax` and `validation`. |
 | `X-Removed-Lines` | Original 1-based line numbers removed entirely, comma-separated. Limited to the first 301 deletions for the 300-row preview. Empty for ZIP responses. |
 | `X-Source-Encoding` | Detected encoding for single-file comparison when available |
@@ -65,7 +76,7 @@ The response uses `Content-Disposition: attachment` with the UTF-8 basename, `Ca
 The parser limits tree size, depth and parse time. Each archive has a processing budget of 200 sources and 4 MiB of source bytes. Nested archives and assets pass through. Broken, encrypted, unsafe, duplicate or unsupported ZIP members fail the upload with 400. Upload, entry count and expanded-size limit failures return 413. Invalid settings and missing source files return 422.
 
 ```bash
-curl -f -F file=@example.cpp -F strength=standard -F comment_mode=shorten http://127.0.0.1:8000/api/rewrite -o edited.cpp
+curl -f -F file=@example.cpp -F strength=deep -F refactors=all -F comment_mode=shorten http://127.0.0.1:8000/api/rewrite -o edited.cpp
 ```
 
 ## Original submission checks

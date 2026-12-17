@@ -310,8 +310,8 @@
 .cs-lines { margin-top: 18px; overflow: auto; max-height: 53vh; border-radius: 9px; background: var(--cs-drop); }
 .cs-lines > div { width: max-content; min-width: 100%; margin-bottom: 9px; }
 .cs-lines pre { display: flex; margin: 0; padding: 6px 16px 6px 0; font: 14px/1.65 Consolas, monospace; tab-size: 4; }
-.cs-lines pre:first-child { background: #fa46691a; }
-.cs-lines pre + pre { background: #21c0981e; }
+.cs-lines pre { background: #fa46691a; }
+.cs-lines pre.cs-revised { background: #21c0981e; }
 .cs-lines span { user-select: none; color: var(--cs-muted); text-align: right; width: 84px; margin-right: 18px; }
 @media (max-width: 500px) {
   .cs-fileicon { width: 60px; height: 60px; margin-bottom: 8px; border-radius: 16px; }
@@ -347,4 +347,50 @@
   .cs-language .cs-text { grid-area: 1 / 2 / 3 / 3; min-height: 36px; }
   .cs-samples button { padding-inline: 6px; }
   .cs-match, .cs-catalog p { font-size: 12px; }
+}
+
+.cs-switches.cs-structure {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 0;
+  font-size: 15px;
+}
+.cs-structure + .cs-switches { margin-top: 2px; }
+.cs-structure label { margin-left: auto; }
+.cs-structure .cs-text { font-size: 13px; color: var(--cs-blue); gap: 1px; }
+.cs-structure .cs-text .lucide { color: inherit; width: 15px; height: 15px; }
+.cs-structure small { font-size: 12px; }
+.cs-rules { width: min(94%, 540px); }
+.cs-rule-list {
+  margin: 12px 0 16px;
+  border-block: 1px solid var(--cs-stroke);
+  max-height: min(50svh, 520px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--cs-track) transparent;
+}
+.cs-rule-list label { display: flex; gap: 12px; padding: 14px 5px; align-items: flex-start; cursor: pointer; }
+.cs-rule-list label:hover { background: var(--cs-drop); }
+.cs-rule-list label + label { border-top: 1px solid var(--cs-stroke); }
+.cs-rule-list label.cs-inactive { cursor: default; }
+.cs-rule-list input { flex-shrink: 0; margin: 3px 0; width: 17px; height: 17px; accent-color: var(--cs-blue); cursor: inherit; }
+.cs-rule-list b { font-size: 15px; font-weight: 650; }
+.cs-rule-list small { margin-left: 8px; font-size: 12px; color: var(--cs-blue); }
+.cs-rule-list span > span { display: block; font-size: 13px; line-height: 1.6; color: var(--cs-muted); margin: 4px 0 6px; }
+.cs-rule-list code { color: var(--cs-ink); font: 13px/1.6 Consolas, monospace; overflow-wrap: anywhere; }
+.cs-rule-actions { display: flex; align-items: center; gap: 16px; }
+.cs-rule-actions .cs-text { color: var(--cs-blue); }
+.cs-rule-actions .cs-primary { width: 104px; height: 40px; margin: 0 0 0 auto; font-size: 15px; }
+.cs-rule-summary { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 9px; }
+.cs-rule-total { color: var(--cs-muted); margin-top: 7px; font-size: 13px; }
+.cs-rule-summary span, .cs-rule-tag { color: var(--cs-blue); background: var(--cs-tint); font-size: 12px; line-height: 1.8; padding: 2px 8px; border-radius: 6px; }
+.cs-rule-tag { font-weight: 600; border-radius: 0; padding-left: 14px; }
+.cs-diff .cs-rule-summary { justify-content: flex-start; }
+@media (max-width: 540px) {
+  .cs-rules > div { padding: 16px; }
+  .cs-switches.cs-structure { gap: 7px; }
+  .cs-rule-list label { padding-inline: 0; gap: 9px; }
+  .cs-structure .cs-text { font-size: 12px; }
+  .cs-complete { flex-wrap: wrap; justify-content: center; }
 }

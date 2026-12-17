@@ -1,4 +1,5 @@
 import { AlignLeft, CaseSensitive, MessageSquareText, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import StructureSettings from './StructureSettings'
 import { defaults, type Options } from './client'
 
 const levels = [
@@ -12,9 +13,9 @@ const switches = [
   ['formatting', '整理代码排版', AlignLeft],
 ] as const
 
-type Props = { naming: boolean; formatting: boolean; value: Options; disabled: boolean; onChange: (value: Options) => void }
+type Props = { available: string[]; language?: string; naming: boolean; formatting: boolean; value: Options; disabled: boolean; onChange: (value: Options) => void }
 
-export default function Settings({ value, disabled, onChange, naming, formatting }: Props) {
+export default function Settings({ value, disabled, onChange, naming, formatting, available, language }: Props) {
   return <>
     <div className="cs-heading">
       <h2><SlidersHorizontal />改写设置</h2>
@@ -37,6 +38,7 @@ export default function Settings({ value, disabled, onChange, naming, formatting
         </label>)}
       </div>
     </fieldset>
+    <StructureSettings value={value} onChange={onChange} disabled={disabled} available={available} language={language} />
     <div className="cs-switches">
       {switches.map(([key, label, Icon]) => {
         const supported = key === 'naming' ? naming : formatting

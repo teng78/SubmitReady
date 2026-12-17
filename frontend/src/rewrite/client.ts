@@ -1,4 +1,7 @@
+import { readRefactors } from './rules'
+
 export type SourceLanguage = {
+  refactors?: string[]
   name: string
   extensions: string[]
   example: string
@@ -14,13 +17,14 @@ export type Formats = {
   filenames: Record<string, string>
 }
 export type Options = {
+  refactors: string
   strength: 'light' | 'standard' | 'deep'
   naming: boolean
   comment_mode: 'keep' | 'shorten' | 'remove'
   formatting: boolean
 }
 
-export const defaults: Options = { strength: 'standard', naming: true, comment_mode: 'shorten', formatting: true }
+export const defaults: Options = { refactors: 'all', strength: 'standard', naming: true, comment_mode: 'shorten', formatting: true }
 
 export function sizeLabel(bytes: number) {
   if (bytes < 1024) return bytes + ' B'
@@ -44,7 +48,8 @@ export function languageFor(filename: string, formats: Formats) {
 }
 
 export function capabilities(language: SourceLanguage) {
-  return language.naming ? '命名 · 排版 · 注释' : language.formatting ? '排版 · 注释' : '仅注释'
+  const base = language.naming ? '命名 · 排版 · 注释' : language.formatting ? '排版 · 注释' : '仅注释'
+  return language.refactors?.length ? '结构 · ' + base : base
 }
 
 export function selectionError(files: File[], formats: Formats) {
@@ -89,6 +94,7 @@ export async function submitFile(file: File, options: Options, signal: AbortSign
   if (blob.size !== metric('X-Output-Size')) throw new Error('文件传输不完整，请重试。')
   return {
     count, changed, skipped, blob,
+    structure: readRefactors(response.headers),
     reason: response.headers.get('X-Rewrite-Reason') || '',
     encoding: response.headers.get('X-Source-Encoding') || 'utf-8',
     removedLines: response.headers.get('X-Removed-Lines')?.split(',').map(Number) ?? [],

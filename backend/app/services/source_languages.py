@@ -12,6 +12,8 @@ import tree_sitter_verilog
 from tree_sitter import Language
 from tree_sitter_language_pack import SupportedLanguage, get_language
 
+from app.services.refactor import available
+
 
 @dataclass(frozen=True)
 class SourceLanguage:
@@ -30,6 +32,7 @@ class SourceLanguage:
             "name": self.name,
             "extensions": self.extensions,
             "example": self.example,
+            "refactors": available(self.key),
             "naming": self.support == "naming",
             "formatting": self.support != "comments",
         }
@@ -42,21 +45,21 @@ LANGUAGES = (
         "cpp",
         "C++",
         "cpp cc cxx hpp hxx h hh ipp tpp inl ixx cppm cxxm ccm",
-        "#include <iostream>\n\nint add(int a,int b) {\n    // 步骤 1：计算两数之和\n    int final_result=a+b;\n    return final_result;\n}\n\nint main() {\n    std::cout<<add(3, 4)<<std::endl;\n    return 0;\n}\n",
+        "#include <iostream>\n\nint add(int a,int b) {\n    // 步骤 1：计算两数之和\n    int final_result=a+b;\n    return final_result;\n}\n\nint larger(int a,int b) {\n    if (a>b) return a;\n    return b;\n}\n\nint main() {\n    for (int i=0; i<3; i=i+1) {\n        std::cout<<larger(add(i, 4), 5)<<std::endl;\n    }\n    return 0;\n}\n",
         "naming",
     ),
     SourceLanguage(
         "py",
         "Python",
         "py pyw pyi",
-        "def add(a,b):\n    # 步骤 1：计算两数之和\n    final_result=a+b\n    return final_result\n\n\nprint(add(3,4))\n",
+        "def add(a,b):\n    # 步骤 1：计算两数之和\n    final_result=a+b\n    return final_result\n\n\ndef positive(n):\n    if n>0:\n        return True\n    return False\n\n\ndef best(a,b):\n    if a>b:\n        return a\n    return b\n\n\ndef squares(n):\n    xs=[]\n    for i in range(n):\n        xs.append(i*i)\n    return xs\n\n\nfor i in range(0,3,1):\n    if positive(i):\n        print(best(add(i,4),5))\n",
         "naming",
     ),
     SourceLanguage(
         "v",
         "Verilog",
         "v vh sv svh verilog",
-        "module adder(input [7:0] a,b,output [8:0] y);\n  // 步骤 1：保留进位\n  assign y=a+b;\nendmodule\n",
+        "module mask(input enable,input [7:0] data,output [7:0] y);\n  // 步骤 1：禁用时将输出清零\n  wire [7:0] mask_bits;\n  assign mask_bits={enable,enable,enable,enable,enable,enable,enable,enable};\n  assign y=data & mask_bits;\nendmodule\n",
         "naming",
     ),
     SourceLanguage(
@@ -91,7 +94,7 @@ LANGUAGES = (
         "tsx",
         "TSX",
         "tsx",
-        "function View() {\n  const value=3+4;\n  return <span>{value}</span>;\n}\n",
+        "function add(a: number,b: number) {\n  const sum=a+b;\n  return sum;\n}\n\nfunction View() {\n  const value=add(3,4);\n  return <span>{value}</span>;\n}\n",
         "naming",
     ),
     SourceLanguage(
