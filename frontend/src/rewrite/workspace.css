@@ -394,3 +394,12 @@
   .cs-structure .cs-text { font-size: 12px; }
   .cs-complete { flex-wrap: wrap; justify-content: center; }
 }
+
+.lab-mobile { display: none; }
+@media (max-width: 720px) {
+  .lab-mobile { display: block; font-size: 13px; color: var(--cs-blue); margin-right: 8px; font-weight: 600; }
+}
+@media (max-width: 420px) {
+  .cs-actions > a.cs-icon { display: none; }
+  .cs-actions .lab-mobile { margin-right: 4px; }
+}

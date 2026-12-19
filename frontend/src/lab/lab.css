@@ -1,0 +1,71 @@
+.lab-panel { display: grid; grid-template-columns: minmax(0, 1.37fr) minmax(370px, 1fr); gap: 22px; }
+.lab-panel > section {
+  background: var(--cs-card);
+  border: 1px solid var(--cs-stroke);
+  border-radius: 22px;
+  box-shadow: var(--cs-shadow);
+  margin: 0;
+  padding: 30px clamp(26px, 2.6vw, 36px);
+}
+.lab .cs-drop { margin-block: 20px; min-height: 254px; }
+.lab .cs-state strong { padding-inline: 25px; }
+.lab .cs-drop:has(.cs-state)::before { opacity: .16; }
+.lab .cs-drop::before {
+  background: linear-gradient(var(--cs-dash) 1px, transparent 1px) 0 0/18px 18px,
+              linear-gradient(90deg, var(--cs-dash) 1px, transparent 1px) 0 0/18px 18px;
+  opacity: .65;
+}
+.lab .cs-pick img { margin: -12px auto 4px; }
+.lab .cs-level { margin-top: 20px; }
+.lab-switches { gap: 13px; margin-block: 21px 25px; }
+.lab-switches small { display: block; margin-top: 2px; font-size: 12px; color: var(--cs-muted); }
+.lab-switches .cs-track { flex: none; }
+.lab-switches label > span:first-of-type { line-height: 1.5; }
+.lab-example { font-size: 14px; color: var(--cs-muted); display: grid; gap: 8px; }
+.lab-example div, .lab-hint { display: flex; align-items: baseline; gap: 10px; }
+.lab-example span { font-size: 12px; border-radius: 5px; background: var(--cs-soft); padding: 2px 6px; flex: none; }
+.lab-example div:last-child { color: var(--cs-ink); font-weight: 500; }
+.lab-example div:last-child span { color: var(--cs-good); background: color-mix(in srgb, var(--cs-good) 10%, transparent); }
+.lab-hint { font-size: 14px; color: var(--cs-muted); align-items: center; }
+.lab-panel .cs-state .cs-complete { flex-wrap: wrap; justify-content: center; }
+.lab-panel .cs-state .cs-complete .cs-text { margin-top: 0; }
+.lab-panel .cs-state small { color: var(--cs-muted); }
+.lab-dialog { width: min(92%, 780px); text-align: left; }
+.lab-dialog > div { display: flex; flex-direction: column; max-height: 87svh; }
+.lab-filters { display: flex; gap: 6px; padding: 14px 0; }
+.lab-filters button { padding: 6px 12px; line-height: 1.45; border-radius: 8px; font-size: 14px; color: var(--cs-muted); }
+.lab-filters button[aria-pressed="true"] { color: var(--cs-blue); background: var(--cs-tint); font-weight: 600; }
+.lab-list { overflow-y: auto; overscroll-behavior: contain; scrollbar-color: var(--cs-track) transparent; }
+.lab-list article { padding: 14px 10px 16px 2px; border-top: 1px solid var(--cs-stroke); }
+.lab-list article > div { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 13px; color: var(--cs-muted); }
+.lab-list b { font-weight: 600; color: var(--cs-blue); }
+.lab-list label { display: flex; align-items: center; gap: 6px; margin-left: auto; cursor: pointer; }
+.lab-list input { accent-color: var(--cs-blue); width: 16px; height: 16px; margin: 0; cursor: inherit; }
+.lab-list p { display: flex; align-items: baseline; gap: 13px; margin: 7px 0 0; overflow-wrap: anywhere; }
+.lab-list p span:first-child { flex: none; font-size: 12px; color: var(--cs-muted); }
+.lab-list .lab-after { color: var(--cs-good); }
+.lab-skipped .lab-after { color: var(--cs-muted); text-decoration: line-through; }
+.lab-list article small { display: flex; align-items: flex-start; text-align: left; gap: 6px; font-size: 13px; margin-top: 8px; color: var(--cs-muted); }
+.lab-list small .lucide { width: 15px; height: 15px; margin-top: 2px; color: var(--cs-blue); }
+.lab-dialog .cs-rule-actions { border-top: 1px solid var(--cs-stroke); padding-top: 16px; }
+.lab-dialog .cs-rule-actions .cs-primary { min-height: 40px; }
+.cs-drop .lab-dialog .cs-text { margin-top: 0; }
+@media (max-width: 900px) {
+  .lab-panel { grid-template-columns: minmax(0, 1fr); gap: 15px; }
+  .lab-panel > section { padding: 22px; }
+  .lab .cs-drop { min-height: 215px; margin-block: 14px; }
+}
+@media (max-width: 720px) {
+  .lab .cs-title h1 { font-size: clamp(26px, 8vw, 39px); }
+  .lab-example { font-size: 13px; }
+  .lab-panel > section { padding: 17px; border-radius: 18px; }
+  .lab-dialog > div { padding: 15px; }
+  .lab-filters button { padding: 6px; font-size: 13px; }
+  .lab-dialog .cs-rule-actions { gap: 10px; }
+  .lab-dialog .cs-text { font-size: 13px; }
+  .lab-dialog .cs-rule-actions .cs-primary { width: 88px; }
+  .lab-switches { gap: 10px; margin-block: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs .cs-drop img, .cs .cs-drop:is(:hover, [data-dragging="true"]) img { transform: none; transition: none; }
+}

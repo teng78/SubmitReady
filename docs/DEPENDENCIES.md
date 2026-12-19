@@ -14,6 +14,8 @@ SubmitReady 自身采用 MIT License。下表列出源代码直接声明的主�
 | tree-sitter / tree-sitter-cpp / tree-sitter-python / tree-sitter-verilog | 语法树及源码改写校验 | MIT |
 | React / React DOM | Web UI | MIT |
 | React Router | 前端路由 | MIT |
+| @embedpdf/pdfium | 浏览器内 PDF 文本对象读写与回读 | [npm 包](https://www.npmjs.com/package/@embedpdf/pdfium) 标注 MIT，另见 [PDFium 及其扩展许可](../frontend/public/pdfium-LICENSE.txt) 和 [通知](../frontend/public/pdfium-NOTICE.txt) |
+| @types/emscripten | PDFium WebAssembly 类型声明 | MIT |
 | lucide-react | 工作台图标 | [ISC / MIT](../frontend/public/lucide-LICENSE.txt) |
 | Vite | 前端构建 | MIT |
 | TypeScript | 类型检查和编译 | Apache-2.0 |

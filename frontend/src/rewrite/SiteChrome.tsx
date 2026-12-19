@@ -4,13 +4,14 @@ import { ChevronRight, CircleHelp, Github, Menu, Moon, ShieldCheck, Sun, X } fro
 import FormatCatalog from './FormatCatalog'
 import type { SourceLanguage, Formats } from './client'
 import { Waves } from './Artwork'
+import './workspace.css'
 
 const titles = { guide: '使用指南', privacy: '隐私说明', formats: '支持的格式', faq: '常见问题' }
 type Topic = keyof typeof titles
 
-type CatalogProps = { formats?: Formats; onSample?: (language: SourceLanguage) => void }
+type CatalogProps = { formats?: Formats; onSample?: (language: SourceLanguage) => void; lab?: boolean }
 
-function Details({ topic, formats, onSample, close }: CatalogProps & { topic: Topic; close: () => void }) {
+function Details({ topic, formats, onSample, close, lab }: CatalogProps & { topic: Topic; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current?.showModal() }, [])
   return <dialog ref={ref} aria-labelledby="cs-info-title" className={topic === 'formats' ? 'cs-dialog cs-catalog' : 'cs-dialog'} onClose={close}
@@ -20,7 +21,19 @@ function Details({ topic, formats, onSample, close }: CatalogProps & { topic: To
         <h2 id="cs-info-title">{titles[topic]}</h2>
         <button className="cs-icon" aria-label="关闭" onClick={close}><X /></button>
       </div>
-      {topic === 'guide' && <>
+      {topic === 'guide' && lab && <>
+        <h3>选择中文实验报告</h3>
+        <p>支持 UTF-8 编码的 .tex、.latex、.xelatex 源文件和不超过 150 页的文字版 PDF。点击「使用示例」可试用 RC 电路实验报告。</p>
+        <h3>按课程要求设置第一人称</h3>
+        <p>自动改写会将“我们测得”改为“测得”。主观感想和分工会提示复核。仅标记会保留人称并提示位置，保留则跳过人称检查。</p>
+        <h3>核对改动</h3>
+        <p>点击「查看改动」，可按行号或页码检查原文，取消不合适的修改，再点「应用选择」。待复核项只提供建议，不会补写实验数据。</p>
+        <h3>按原格式下载</h3>
+        <p>TeX 在原工程中编译。PDF 尽量保留原排版，复杂文字块和缺少字形的片段可能跳过。下载后请检查断行、图表、公式及数据。</p>
+      </>}
+      {topic === 'guide' && !lab && <>
+        <h3>实验报告</h3>
+        <p>点击顶部的「实验报告」，进入专用工作区，选择 TeX 或 PDF。这里的代码工作区只对 LaTeX 源文件处理代码注释。</p>
         <h3>选择一个文件</h3>
         <p>点上传区选择源代码或 ZIP，也可以直接拖入文件。点击「更多格式」可按语言或扩展名搜索并试用示例。Makefile 等特殊文件名也可以直接拖入。</p>
         <h3>设置改写偏好</h3>
@@ -36,11 +49,17 @@ function Details({ topic, formats, onSample, close }: CatalogProps & { topic: To
         ? <FormatCatalog formats={formats} onSample={onSample && (item => { onSample(item); close() })} />
         : <p>格式列表暂时不可用，请返回上传区重试。</p>)}
       {topic === 'privacy' && <>
-        <h3>点击「开始处理」才会上传</h3>
+        <h3>实验报告在浏览器中处理</h3>
+        <p>处理 PDF 时会加载本站提供的解析模块。报告内容不会上传，不会执行 TeX 命令，也不调用第三方模型。</p>
+        <h3>代码点击「开始处理」才会上传</h3>
         <p>文件仅用于本次改写。服务端不执行源码，也不调用第三方模型。请求结束后会清理临时上传文件。</p>
-        <p>更换文件或关闭页面后，浏览器将释放当前下载链接。请勿上传含密钥或个人隐私的文件。</p>
+        <p>移除文件、切换工作区或关闭页面后，浏览器将释放对应的下载链接。</p>
       </>}
       {topic === 'faq' && <>
+        <h3>能保证检测分数下降吗？</h3>
+        <p>不能。CodeShift 使用可核对的改写规则，只统计实际改动，不估算 AI 率。请确认改写符合课程要求。</p>
+        <h3>为什么报告有些地方没改？</h3>
+        <p>公式、命令参数和代码环境会尽量保留。扫描件请先做 OCR。加密、带数字签名或无法安全回写的 PDF 请改用 TeX 原稿。</p>
         <h3>为什么下载的代码没有变化？</h3>
         <p>点击「更多格式」查看各语言可用的规则。未命中规则、超出限制或解析失败的文件会保留原文。代码风格改写不保证 AI 检测分数。</p>
         <h3>改写后还需要跑测试吗？</h3>
@@ -56,24 +75,26 @@ function Details({ topic, formats, onSample, close }: CatalogProps & { topic: To
 
 type Props = CatalogProps & { children: (showFormats: () => void) => ReactNode }
 
-export default function SiteChrome({ formats, onSample, children }: Props) {
+export default function SiteChrome({ formats, onSample, children, lab }: Props) {
   const [topic, setTopic] = useState<Topic>()
   const [menu, setMenu] = useState(false)
   const [dark, setDark] = useState(() => {
     try { return window.localStorage.getItem('codeshift-theme') === 'dark' }
     catch { return false }
   })
-  return <div className="cs" data-theme={dark ? 'dark' : 'light'} onKeyDown={(event) => { if (event.key === 'Escape') setMenu(false) }}>
+  return <div className={lab ? 'cs lab' : 'cs'} data-theme={dark ? 'dark' : 'light'} onKeyDown={(event) => { if (event.key === 'Escape') setMenu(false) }}>
     <a className="skip-link" href="#workspace">跳到上传区</a>
     <Waves />
     <header className="cs-header">
       <div className="cs-bar">
         <Link to="/" className="cs-brand" onClick={() => setMenu(false)}><img src="/mark.svg" alt="" />CodeShift</Link>
         <nav className="cs-nav" aria-label="主导航" id="cs-nav" data-open={menu}>
-          <Link to="/" aria-current="page" onClick={() => setMenu(false)}>代码改写</Link>
+          <Link to="/" aria-current={!lab ? 'page' : undefined} onClick={() => setMenu(false)}>代码改写</Link>
+          <Link to="/lab" aria-current={lab ? 'page' : undefined} onClick={() => setMenu(false)}>实验报告</Link>
           <button onClick={() => { setTopic('guide'); setMenu(false) }}>使用指南</button>
         </nav>
         <div className="cs-actions">
+          <Link className="lab-mobile" aria-label={lab ? '切换到代码改写' : '切换到实验报告'} to={lab ? '/' : '/lab'}>{lab ? '代码改写' : '实验报告'}</Link>
           <a className="cs-icon" href="https://github.com/teng78/SubmitReady" aria-label="GitHub 仓库" title="GitHub 仓库" target="_blank" rel="noreferrer">
             <Github />
           </a>
@@ -93,14 +114,14 @@ export default function SiteChrome({ formats, onSample, children }: Props) {
 
     <main id="workspace" onClick={() => setMenu(false)}>
       <div className="cs-title">
-        <h1>代码降 <em>AI<svg viewBox="0 0 92 13" aria-hidden="true">
+        <h1>{lab ? '实验报告' : '代码'}降 <em>AI<svg viewBox="0 0 92 13" aria-hidden="true">
           <path fill="currentColor" d="M2 10Q36-3 87 3Q93 4 89 6Q42 4 4 13Q-1 14 2 10Z" />
         </svg></em> 率</h1>
-        <p>上传代码文件或 ZIP 压缩包，保留原始文件格式与目录结构</p>
+        <p>{lab ? '面向工科实验，精简套话、检查第一人称，按原格式下载' : '上传代码文件或 ZIP 压缩包，保留原始文件格式与目录结构'}</p>
       </div>
       {children(() => setTopic('formats'))}
       <div className="cs-safety">
-        <button onClick={() => setTopic('privacy')}><ShieldCheck />文件仅用于本次处理，服务端不留存<ChevronRight /></button>
+        <button onClick={() => setTopic('privacy')}><ShieldCheck />{lab ? '报告仅在此浏览器中处理，文件不上传' : '文件仅用于本次处理，服务端不留存'}<ChevronRight /></button>
       </div>
     </main>
     <footer className="cs-footer">
@@ -108,6 +129,6 @@ export default function SiteChrome({ formats, onSample, children }: Props) {
       <div><button onClick={() => setTopic('privacy')}>隐私说明</button>
       <button onClick={() => setTopic('faq')}><CircleHelp />常见问题</button></div>
     </footer>
-    {topic && <Details topic={topic} formats={formats} onSample={onSample} close={() => setTopic(undefined)} />}
+    {topic && <Details lab={lab} topic={topic} formats={formats} onSample={onSample} close={() => setTopic(undefined)} />}
   </div>
 }

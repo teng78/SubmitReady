@@ -12,6 +12,7 @@
     "typecheck": "tsc -b --pretty false"
   },
   "dependencies": {
+    "@embedpdf/pdfium": "2.15.1",
     "@vitejs/plugin-react": "5.1.4",
     "lucide-react": "0.563.0",
     "react": "19.2.4",
@@ -24,6 +25,7 @@
     "@testing-library/jest-dom": "6.9.1",
     "@testing-library/react": "16.3.2",
     "@testing-library/user-event": "14.6.1",
+    "@types/emscripten": "1.41.5",
     "@types/react": "19.2.10",
     "@types/react-dom": "19.2.3",
     "eslint": "9.39.2",

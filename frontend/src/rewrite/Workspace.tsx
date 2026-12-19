@@ -9,7 +9,6 @@ import Settings from './Settings'
 import { selectedRules } from './rules'
 import SiteChrome from './SiteChrome'
 import Outcome from './Outcome'
-import './workspace.css'
 
 export default function Workspace() {
   const input = useRef<HTMLInputElement>(null)
