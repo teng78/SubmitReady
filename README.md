@@ -1,10 +1,18 @@
-# CodeShift · 代码、工科与文科报告改写
+[![CodeShift · 代码整理与报告校对。9 人支持，3 人反对，应写成多数人支持。](.github/overview.svg)](https://submitready.onrender.com/humanities)
 
-顶部导航提供三个独立工作区。[代码改写](https://submitready.onrender.com/) 支持 200 种源码扩展名和混合语言的 ZIP。[工科报告](https://submitready.onrender.com/lab) 处理实验记录和结论。[文科报告](https://submitready.onrender.com/humanities) 处理读书报告、党课心得、社会实践和其他课程心得。切换工作区前请先下载结果。
+**CodeShift** 可以批量整理多语言项目的代码、注释和排版。校对报告时，逐项对照原文，核实结论是否符合实验读数或访谈记录。
 
-**改写采用本地规则。** 不调用第三方模型，不检测 AI 率，也不保证任何检测结果。
+| 在线试用 | 可以做什么 | 示例 |
+| :--- | :--- | :--- |
+| [代码改写](https://submitready.onrender.com/) | 上传文件或 ZIP，识别 200 种源码扩展名 | [代码差异](docs/images/codeshift-diff.png) |
+| [工科报告](https://submitready.onrender.com/lab) | 精简 TeX 或文字版 PDF，核对读数变化方向 | [读数对照](docs/images/codeshift-lab-review.png) |
+| [文科报告](https://submitready.onrender.com/humanities) | 核对访谈人数、观点与结论 | [访谈对照](docs/images/codeshift-context.png) |
 
-### 体验上下文校对
+**报告在浏览器内处理，代码会上传至服务端。** 改写使用预设规则，不调用第三方模型，不检测 AI 率，也不保证任何检测结果。切换工作区前请先下载结果。
+
+[本地启动](#docker-compose-启动) · [开发环境](#本地开发) · [API 文档](docs/API.md) · [原版 SubmitReady 后端](#保留的-submitready-后端)
+
+## 体验上下文校对
 
 选择「文科报告」→「社会实践」→「试用示例」→「开始改写」。示例里有 9 人支持、3 人反对，结尾却说大家意见一致。校对页会显示对应的原始记录。可在「列出人数」和「概括观点」之间切换，点击「采用这条建议」和「应用选择」后下载。也可以保留原句或自己修改。
 

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-labelledby="title desc">
+<title id="title">CodeShift · 代码整理与报告校对</title>
+<desc id="desc">校对示例。12 名受访者中，9 人支持、3 人反对，不能概括为大家意见一致。</desc>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2=".35"><stop stop-color="#172643"/><stop offset="1" stop-color="#313a6e"/></linearGradient>
+  <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".65" stop-color="white"/></linearGradient>
+  <mask id="area"><rect x="390" width="810" height="300" fill="url(#fade)"/></mask>
+  <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse">
+<circle cx="2" cy="2" r="1.35" fill="#d5ddff" stroke="none" stroke-width="1" />
+</pattern>
+</defs>
+<rect width="1200" height="300" fill="url(#bg)"/>
+<rect width="1200" height="300" fill="url(#grid)" opacity="0.25" mask="url(#area)"/>
+<g stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(56 44)">
+<path d="M0 3H21M0 11H15M0 19H9M16 26L18 18L30 6L35 11L23 23ZM27 9L32 14" stroke="#a5f1da" stroke-width="2.8" fill="none" />
+</g>
+<text x="107" y="66" fill="#a5f1da" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="20" font-weight="700" letter-spacing="2.4" text-anchor="start" >CODE  /  WRITING</text>
+<text x="51" y="175" fill="#f5f6ff" font-family="Inter, 'Segoe UI', Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', sans-serif" font-size="86" font-weight="700" letter-spacing="-3" text-anchor="start" >CodeShift</text>
+<text x="57" y="240" fill="#d5ddff" font-family="Inter, 'Segoe UI', Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', sans-serif" font-size="30" font-weight="600" letter-spacing="1.1" text-anchor="start" >代码整理与报告校对</text>
+<g transform="translate(649 42) rotate(-4 226 110)">
+<rect x="21" y="-2" width="454" height="243" rx="12" fill="#0b1430" opacity=".55"/>
+<rect x="9" y="-6" width="462" height="232" rx="12" fill="#9c9fe7" />
+<rect x="-2" y="0" width="462" height="232" rx="12" fill="#fbfaf5" />
+<text x="24" y="39" fill="#34355c" font-family="Inter, 'Segoe UI', Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', sans-serif" font-size="21" font-weight="700" letter-spacing="0" text-anchor="start" >访谈记录</text>
+<text x="431" y="39" fill="#55597a" font-family="Inter, 'Segoe UI', Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="600" letter-spacing="0" text-anchor="end" >12 人</text>
+<path d="M24 55H432" stroke="#cbd1dc" stroke-width="1.5" fill="none" />
+<circle cx="36" cy="84" r="12" fill="#09796d" stroke="none" stroke-width="1" />
+<path d="M31 84l4 4 7 -8" stroke="#e7fffa" stroke-width="2.2" fill="none" />
+<circle cx="70" cy="84" r="12" fill="#09796d" stroke="none" stroke-width="1" />
+<path d="M65 84l4 4 7 -8" stroke="#e7fffa" stroke-width="2.2" fill="none" />
+<circle cx="104" cy="84" r="12" fill="#09796d" stroke="none" stroke-width="1" />
+<path d="M99 84l4 4 7 -8" stroke="#e7fffa" stroke-width="2.2" fill="none" />
+<circle cx="138" cy="84" r="12" fill="#09796d" stroke="none" stroke-width="1" />
+<path d="M133 84l4 4 7 -8" stroke="#e7fffa" stroke-width="2.2" fill="none" />
+<circle cx="172" cy="84" r="12" fill="#09796d" stroke="none" stroke-width="1" />
+<path d="M167 84l4 4 7 -8" stroke="#e7fffa" stroke-width="2.2" fill="none" />
+<circle cx="206" cy="84" r="12" fill="#09796d" stroke="none" stroke-width="1" />
+<path d="M201 84l4 4 7 -8" stroke="#e7fffa" stroke-width="2.2" fill="none" />
+<circle cx="240" cy="84" r="12" fill="#09796d" stroke="none" stroke-width="1" />
+<path d="M235 84l4 4 7 -8" stroke="#e7fffa" stroke-width="2.2" fill="none" />
+<circle cx="274" cy="84" r="12" fill="#09796d" stroke="none" stroke-width="1" />
+<path d="M269 84l4 4 7 -8" stroke="#e7fffa" stroke-width="2.2" fill="none" />
+<circle cx="308" cy="84" r="12" fill="#09796d" stroke="none" stroke-width="1" />
+<path d="M303 84l4 4 7 -8" stroke="#e7fffa" stroke-width="2.2" fill="none" />
+<circle cx="342" cy="84" r="12" fill="#c55843" stroke="none" stroke-width="1" />
+<path d="M338 80l8 8m-8 0l8 -8" stroke="#fff6f2" stroke-width="2.3" fill="none" />
+<circle cx="376" cy="84" r="12" fill="#c55843" stroke="none" stroke-width="1" />
+<path d="M372 80l8 8m-8 0l8 -8" stroke="#fff6f2" stroke-width="2.3" fill="none" />
+<circle cx="410" cy="84" r="12" fill="#c55843" stroke="none" stroke-width="1" />
+<path d="M406 80l8 8m-8 0l8 -8" stroke="#fff6f2" stroke-width="2.3" fill="none" />
+<text x="24" y="133" fill="#026d5c" font-family="Inter, 'Segoe UI', Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', sans-serif" font-size="23" font-weight="700" letter-spacing="0" text-anchor="start" >9 人支持</text>
+<text x="430" y="133" fill="#b94731" font-family="Inter, 'Segoe UI', Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', sans-serif" font-size="23" font-weight="700" letter-spacing="0" text-anchor="end" >3 人反对</text>
+<rect x="19" y="161" width="162" height="40" rx="5" fill="#ffe0d7" />
+<text x="29" y="189" fill="#792e35" font-family="Inter, 'Segoe UI', Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', sans-serif" font-size="23" font-weight="500" letter-spacing="0" text-anchor="start" >大家意见一致</text>
+<path d="M23 182l150 -6" stroke="#b7402b" stroke-width="2.5" fill="none" />
+<path d="M197 181h39l-7 -7m7 7l-7 7" stroke="#667084" stroke-width="2.6" fill="none" />
+<rect x="251" y="161" width="185" height="40" rx="5" fill="#c7f3df" />
+<text x="344" y="189" fill="#055b50" font-family="Inter, 'Segoe UI', Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', sans-serif" font-size="23" font-weight="700" letter-spacing="0" text-anchor="middle" >多数人支持</text>
+</g>
+</g>
+</svg>
