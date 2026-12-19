@@ -395,11 +395,12 @@
   .cs-complete { flex-wrap: wrap; justify-content: center; }
 }
 
-.lab-mobile { display: none; }
+.cs-mobile-areas { display: none; }
 @media (max-width: 720px) {
-  .lab-mobile { display: block; font-size: 13px; color: var(--cs-blue); margin-right: 8px; font-weight: 600; }
+  .cs-mobile-areas { display: flex; justify-content: space-evenly; border-top: 1px solid var(--cs-stroke); }
+  .cs-mobile-areas a { font-weight: 550; padding: 10px 9px; font-size: 14px; color: var(--cs-muted); }
+  .cs-mobile-areas [aria-current] { color: var(--cs-blue); box-shadow: inset 0 -2px var(--cs-blue); }
 }
 @media (max-width: 420px) {
   .cs-actions > a.cs-icon { display: none; }
-  .cs-actions .lab-mobile { margin-right: 4px; }
 }

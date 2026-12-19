@@ -1,8 +1,13 @@
+import { HumanitiesEditor, type Course } from '../humanities/prose'
+
 export type Options = {
   person: 'edit' | 'check' | 'keep'
   filler: boolean
   concise: boolean
   evidence: boolean
+  course?: Course
+  protectedTerms?: string[]
+  edits?: Record<number, string>
 }
 
 export const defaults: Options = { person: 'edit', filler: true, concise: true, evidence: true }
@@ -62,6 +67,7 @@ const personRules: Rule[] = [
 const person = /(?<![自忘无])我(?:们|(?![国校院系方党司省市军厂站]))|本人|笔者|本小组|本组(?!数据|实验数据|样本|参数|结果|试验数据)/gu
 
 export function polish(before: string, options: Options, glyphs?: Set<string>): Change {
+  if (options.course) return new HumanitiesEditor(options, options.course).polish(before, glyphs)
   const reasons = new Set<string>()
   const notes = new Set<string>()
   let people = 0
@@ -110,19 +116,33 @@ export class Review {
   rows: Row[] = []
   warnings: string[] = []
   private excluded: Set<number>
+  private editor?: HumanitiesEditor
   constructor(readonly options: Options, excluded: number[] = []) {
     this.excluded = new Set(excluded)
+    if (options.course) this.editor = new HumanitiesEditor(options, options.course)
+  }
+
+  polish(text: string, glyphs?: Set<string>) {
+    return this.editor ? this.editor.polish(text, glyphs) : polish(text, this.options, glyphs)
   }
 
   record(change: Change, where: string) {
-    if (change.before === change.after && !change.notes.length && !change.people) return false
+    if (change.before === change.after && !change.notes.length && (!change.people || this.editor)) return false
     if (this.rows.length >= 3000) throw new Error('改写或复核项超过 3000 处，请按章节拆分报告。')
     const id = this.rows.length
+    // Assign ids from the original analysis, before applying any author edits.
+    const custom = this.editor && !this.excluded.has(id) ? this.options.edits?.[id] : undefined
+    if (custom !== undefined) {
+      if (!custom.trim() || /[\r\n]/u.test(custom) || custom.includes('\0')) throw new Error('每处修改请保留一段有效文字。')
+      change.after = custom
+      change.reasons = [...change.reasons, '手动修改']
+    }
     this.rows.push({ ...change, id, where })
     return change.before !== change.after && !this.excluded.has(id)
   }
 
   output(bytes: Uint8Array): Output {
+    if (this.editor?.hasOpenQuote) this.warnings.push('有引号或书名号未闭合，后续文字已按引文保留。')
     return { bytes, rows: this.rows, warnings: this.warnings }
   }
 }

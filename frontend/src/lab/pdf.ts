@@ -1,5 +1,5 @@
 import type { WrappedPdfiumModule as Pdf } from '@embedpdf/pdfium'
-import { polish, Review, type Change, type Options } from './style'
+import { Review, type Change, type Options } from './style'
 
 const invalid = '无法安全回写这份 PDF，请改用 TeX 源文件或重新导出文字版 PDF。'
 const encrypted = '不处理加密或带数字签名的 PDF，请使用未加密、未签名的原稿。'
@@ -148,7 +148,7 @@ function editPage(p: Pdf, page: number, data: Page, ptr: number, review: Review,
           /^[\u3400-\u9fff，。？！；、：]+$/u.test(line[i].text) &&
           /^[\u3400-\u9fff，。？！；、：]+$/u.test(line[i - 1].text)) group.push(line[i++])
       const before = group.map(r => r.text).join('').trim()
-      const change = polish(before, review.options, glyphs.get(first.font))
+      const change = review.polish(before, glyphs.get(first.font))
       let proposal = change
       if (change.before !== change.after) {
         if (!first.editable || !change.after || before.length > 500 || /[\r\n\ufffd]| {2}/.test(before) ||
@@ -182,7 +182,7 @@ function editPage(p: Pdf, page: number, data: Page, ptr: number, review: Review,
 }
 
 export function rewritePdf(p: Pdf, bytes: Uint8Array, options: Options, excluded: number[] = []) {
-  const review = new Review(options, excluded)
+  const review = new Review({ ...options, edits: undefined }, excluded)
   const expected = new Map<number, { text: string; artwork: string }>()
   let pages = 0
   let blank = 0

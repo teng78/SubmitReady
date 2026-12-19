@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes } from 'react-router-dom'
 
 const Workspace = lazy(() => import('./rewrite/Workspace'))
 const LabWorkspace = lazy(() => import('./lab/LabWorkspace'))
+const Humanities = lazy(() => import('./humanities/Humanities'))
 const previousRoutes = ['check', 'new', 'runs', 'history', 'rules']
 
 export default function App() {
@@ -11,6 +12,7 @@ export default function App() {
       <Routes>
         <Route index element={<Workspace />} />
         <Route path="lab" element={<LabWorkspace />} />
+        <Route path="humanities" element={<Humanities />} />
         {previousRoutes.map(path =>
           <Route key={path} path={path + '/*'} element={<Navigate to="/" replace />} />
         )}

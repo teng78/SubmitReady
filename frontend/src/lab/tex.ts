@@ -1,4 +1,4 @@
-import { polish, Review, type Change, type Options } from './style'
+import { Review, type Change, type Options } from './style'
 
 const proseEnvironments = new Set([
   'document', 'abstract', 'enumerate', 'itemize', 'description', 'center', 'flushleft', 'flushright',
@@ -83,7 +83,7 @@ export function rewriteTex(bytes: Uint8Array, options: Options, excluded: number
   if (!source.trim() || source.includes('\0') || /^\s*%PDF-/.test(source) || source.startsWith('PK\u0003\u0004'))
     throw new Error('请选择有正文的 UTF-8 TeX 源文件。')
 
-  const review = new Review(options, excluded)
+  const review = new Review({ ...options, edits: undefined }, excluded)
   const edits = new Map<number, { start: number; change: Change }[]>()
   const token = /[\\%{$\r\n]/g
   let body = !/^[ \t\ufeff]*\\(?:documentclass|begin\s*\{document\})/m.test(source)
@@ -93,8 +93,8 @@ export function rewriteTex(bytes: Uint8Array, options: Options, excluded: number
     token.lastIndex = at
     const stop = token.exec(source)?.index ?? source.length
     const plain = source.slice(at, stop)
-    if (body && /[\u3400-\u9fff]/.test(plain)) {
-      const change = polish(plain, options)
+    if (body && plain && (options.course || /[\u3400-\u9fff]/.test(plain))) {
+      const change = review.polish(plain)
       if (change.after !== plain || change.people || change.notes.length) {
         if (!edits.has(line)) edits.set(line, [])
         edits.get(line)!.push({ start: at, change })
@@ -105,6 +105,7 @@ export function rewriteTex(bytes: Uint8Array, options: Options, excluded: number
       ? stop + (source.startsWith('\r\n', stop) ? 2 : 1)
       : protectedEnd(source, stop)
     const raw = source.slice(stop, end)
+    if (options.course && /^\\(?:section|chapter)\*?\s*\{\s*(?:参考文献|参考资料|引用文献|References)\s*\}/i.test(raw)) break
     if (/^\\begin\s*\{document\}/.test(raw)) body = true
     line += raw.match(/\r\n?|\n/g)?.length ?? 0
     at = end
