@@ -1,4 +1,5 @@
 import { Review, type Change, type Options } from './style'
+import { inspectLine } from './evidence'
 
 const proseEnvironments = new Set([
   'document', 'abstract', 'enumerate', 'itemize', 'description', 'center', 'flushleft', 'flushright',
@@ -89,16 +90,37 @@ export function rewriteTex(bytes: Uint8Array, options: Options, excluded: number
   let body = !/^[ \t\ufeff]*\\(?:documentclass|begin\s*\{document\})/m.test(source)
   let line = 1
   let at = 0
+  let plainParts: { start: number; text: string }[] = []
+  let contextText = ''
+  let previous = ''
+  function flushLine(nextStart = source.length) {
+    if (plainParts.length) {
+      const context = options.course ? undefined : inspectLine(contextText, options.evidence)
+      if (context && !context.keepSpeaker) {
+        // Adjacent clauses may constrain attribution, but never supply editable text.
+        const next = /[，,；;]\s*$/u.test(contextText)
+          ? source.slice(nextStart, nextStart + 180).split(/[\r\n%]/u, 1)[0] : ''
+        if (previous || next) context.keepSpeaker = inspectLine(previous + contextText + next, false).keepSpeaker
+      }
+      for (const { start, text } of plainParts) {
+        const change = review.polish(text, undefined, context, '第 ' + line + ' 行')
+        if (context) context.notes = []
+        if (change.after === text && !change.people && !change.notes.length && !change.insight) continue
+        if (!edits.has(line)) edits.set(line, [])
+        edits.get(line)!.push({ start, change })
+      }
+    }
+    previous = /[，,；;]\s*$/u.test(contextText) ? contextText.slice(-180) : ''
+    plainParts = []
+    contextText = ''
+  }
   while (at < source.length) {
     token.lastIndex = at
     const stop = token.exec(source)?.index ?? source.length
     const plain = source.slice(at, stop)
-    if (body && plain && (options.course || /[\u3400-\u9fff]/.test(plain))) {
-      const change = review.polish(plain)
-      if (change.after !== plain || change.people || change.notes.length) {
-        if (!edits.has(line)) edits.set(line, [])
-        edits.get(line)!.push({ start: at, change })
-      }
+    if (body && plain && (options.course || /[\u3400-\u9fff“”‘’「」『』《》"]/.test(plain))) {
+      plainParts.push({ start: at, text: plain })
+      contextText += plain
     }
     if (stop === source.length) break
     const end = /[\r\n]/.test(source[stop])
@@ -107,9 +129,17 @@ export function rewriteTex(bytes: Uint8Array, options: Options, excluded: number
     const raw = source.slice(stop, end)
     if (options.course && /^\\(?:section|chapter)\*?\s*\{\s*(?:参考文献|参考资料|引用文献|References)\s*\}/i.test(raw)) break
     if (/^\\begin\s*\{document\}/.test(raw)) body = true
-    line += raw.match(/\r\n?|\n/g)?.length ?? 0
+    const breaks = raw.match(/\r\n?|\n/g)?.length ?? 0
+    if (breaks) flushLine(end)
+    else if (body && !options.course) {
+      // Only read a literal measurement across math delimiters. Never write into math.
+      const measurement = raw.match(/^\$\s*([+−-]?[\d.]+)(?:\s|\\,)*\\?(?:mathrm\{)?([a-zA-ZΩ℃]+)\}?\s*\$$/u)
+      contextText += measurement ? measurement[1] + ' ' + measurement[2] : '…'
+    }
+    line += breaks
     at = end
   }
+  flushLine()
   if (!body) throw new Error('没有找到正文起始标记，请检查文档环境是否完整。')
   // Show one proposal per source line, including adjacent protected formulas.
   let number = 0
@@ -129,7 +159,8 @@ export function rewriteTex(bytes: Uint8Array, options: Options, excluded: number
       people += change.people
     }
     after += before.slice(cursor)
-    const row = { before: before.trimEnd(), after: after.trimEnd(), reasons: [...reasons], notes: [...notes], people }
+    const insight = parts.find(p => p.change.insight)?.change.insight
+    const row = { before: before.trimEnd(), after: after.trimEnd(), reasons: [...reasons], notes: [...notes], people, insight }
     return review.record(row, '第 ' + number + ' 行') ? after : before
   })
   return review.output(new TextEncoder().encode(output))

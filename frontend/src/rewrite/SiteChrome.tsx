@@ -83,9 +83,9 @@ function Details({ topic, formats, onSample, close, lab, humanities }: CatalogPr
   </dialog>
 }
 
-type Props = CatalogProps & { children: (showFormats: () => void) => ReactNode }
+type Props = CatalogProps & { reviewing?: boolean; children: (showFormats: () => void) => ReactNode }
 
-export default function SiteChrome({ formats, onSample, children, lab, humanities }: Props) {
+export default function SiteChrome({ formats, onSample, children, lab, humanities, reviewing }: Props) {
   const [topic, setTopic] = useState<Topic>()
   const [menu, setMenu] = useState(false)
   const [dark, setDark] = useState(() => {
@@ -128,11 +128,11 @@ export default function SiteChrome({ formats, onSample, children, lab, humanitie
     </header>
 
     <main id="workspace" onClick={() => setMenu(false)}>
-      <div className="cs-title">
-        <h1>{humanities ? '文科报告' : lab ? '实验报告' : '代码'}降 <em>AI<svg viewBox="0 0 92 13" aria-hidden="true">
+      <div className={reviewing ? 'cs-title cs-review-title' : 'cs-title'}>
+        <h1>{reviewing ? '逐段' : humanities ? '文科报告' : lab ? '实验报告' : '代码'}<em>{reviewing ? '校对' : humanities ? '润色' : lab ? '核对' : '改写'}<svg viewBox="0 0 92 13" aria-hidden="true">
           <path fill="currentColor" d="M2 10Q36-3 87 3Q93 4 89 6Q42 4 4 13Q-1 14 2 10Z" />
-        </svg></em> 率</h1>
-        <p>{humanities ? '精简课程心得里的套话，保留引文和你的个人表达' : lab ? '面向工科实验，精简套话、检查第一人称，按原格式下载' : '上传代码文件或 ZIP 压缩包，保留原始文件格式与目录结构'}</p>
+        </svg></em></h1>
+        {!reviewing && <p>{humanities ? '对照前文核对结论，精简套话，保留你的表达' : lab ? '检查读数与变化方向，保留实验分工、公式和图表' : '整理代码结构与命名，保留原始文件格式与目录结构'}</p>}
       </div>
       {children(() => setTopic('formats'))}
       <div className="cs-safety">

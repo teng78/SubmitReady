@@ -3,6 +3,47 @@ import { defaults, polish } from './style'
 
 describe('实验报告正文', () => {
   it.each([
+    ['对照组使用示波器对电流进行了测量。', '对照组使用示波器测量了电流。'],
+    ['监测模块可以针对不同频率的信号进行处理。', '监测模块可以针对不同频率的信号进行处理。'],
+    ['对相对误差进行了分析。', '分析了相对误差。'],
+    ['对照组测得电压为 5.1 V，我们测得电压为 4.8 V。', '对照组测得电压为 5.1 V，我们测得电压为 4.8 V。'],
+    ['我记录了电流，她测量了电压。', '我记录了电流，她测量了电压。'],
+    ['我用万用表读出电压，搭档记录电流。', '我用万用表读出电压，搭档记录电流。'],
+    ['我接通电源，搭档记录波形。', '我接通电源，搭档记录波形。'],
+    ['我搭建了电路，另一组测量输入电流。', '我搭建了电路，另一组测量输入电流。'],
+    ['手册写道：『先通电，我们记录了波形。』', '手册写道：『先通电，我们记录了波形。』'],
+    ['我们按照实验组要求记录数据。', '按照实验组要求记录数据。'],
+  ])('保护操作归属和词界 %s', (text, expected) => {
+    expect(polish(text, defaults).after).toBe(expected)
+    expect(polish(expected, defaults).after).toBe(expected)
+  })
+  it.each([
+    ['两次测量的结果并不完全一致。', false],
+    ['还不能充分证明电路绝对可靠。', false],
+    ['结果并不是完全一致。', false],
+    ['暂时不能保证完全一致。', false],
+    ['未作校准，两次测量的结果完全一致。', true],
+    ['结果并不完全一致，误差可忽略。', true],
+  ])('识别分句否定 %s', (text, check) => {
+    expect(polish(text, defaults).notes.some(n => n.includes('结论强度'))).toBe(check)
+  })
+  it.each([
+    ['电压从 4.8 V 降至 5.2 V。', true],
+    ['电压由 900 mV 下降到 1.1 V。', true],
+    ['电压从 -2.50 mV 降至 -3.20 mV。', false],
+    ['电压由 900 mV 升至 1.1 V。', false],
+    ['电流从 8 mA 升至 0.005 A。', true],
+    ['电压从 2 V 降至 5 V/s。', false],
+    ['电压并未从 2 V 降至 5 V。', false],
+    ['从 2 V 降至 5 A。', false],
+    ['从 2 V 降至 5 V ± 1 V。', false],
+  ])('只提示可比读数的方向冲突 %s', (text, conflict) => {
+    const result = polish(text, defaults)
+    expect(result.after).toBe(text)
+    expect(result.notes.some(n => n.includes('方向'))).toBe(conflict)
+    expect(polish(text, { ...defaults, evidence: false }).notes).toEqual([])
+  })
+  it.each([
     ['综上所述，我们测得电压为 4.98 V。', '测得电压为 4.98 V。'],
     ['值得注意的是，误差可能来自温漂，尚不能排除噪声。', '误差可能来自温漂，尚不能排除噪声。'],
     ['通过本次实验，我们可以清晰地看到，电流逐渐减小。', '电流逐渐减小。'],

@@ -1,5 +1,6 @@
 import type { WrappedPdfiumModule as Pdf } from '@embedpdf/pdfium'
 import { Review, type Change, type Options } from './style'
+import { inspectLine } from './evidence'
 
 const invalid = '无法安全回写这份 PDF，请改用 TeX 源文件或重新导出文字版 PDF。'
 const encrypted = '不处理加密或带数字签名的 PDF，请使用未加密、未签名的原稿。'
@@ -140,6 +141,7 @@ function editPage(p: Pdf, page: number, data: Page, ptr: number, review: Review,
     const inlineMath = next && Math.abs(next.y - last.y) < last.size &&
       Math.abs(next.x - last.end) < 1.5 * last.size
     let shift = 0
+    const context = review.options.course ? undefined : inspectLine(line.map(r => r.text).join(''), review.options.evidence)
     for (let i = 0; i < line.length;) {
       const first = line[i++]
       const group = [first]
@@ -148,7 +150,8 @@ function editPage(p: Pdf, page: number, data: Page, ptr: number, review: Review,
           /^[\u3400-\u9fff，。？！；、：]+$/u.test(line[i].text) &&
           /^[\u3400-\u9fff，。？！；、：]+$/u.test(line[i - 1].text)) group.push(line[i++])
       const before = group.map(r => r.text).join('').trim()
-      const change = review.polish(before, glyphs.get(first.font))
+      const change = review.polish(before, glyphs.get(first.font), context, where)
+      if (context) context.notes = []
       let proposal = change
       if (change.before !== change.after) {
         if (!first.editable || !change.after || before.length > 500 || /[\r\n\ufffd]| {2}/.test(before) ||

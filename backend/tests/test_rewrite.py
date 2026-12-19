@@ -230,6 +230,21 @@ def test_avoid_unsafe_renames(client, name, src):
     assert upload(client, name, src, formatting=False, strength="deep").content == src
 
 
+@pytest.mark.parametrize("name", ["elapsed_time_ms", "available_quantity", "durationMs", "sensorVoltageMv"])
+def test_deep_retains_meaning_and_units(client, name):
+    data = f"def elapsed(start_ms,end_ms):\n    {name}=end_ms-start_ms\n    return {name}/1000\n".encode()
+    assert upload(client, "x.py", data, strength="deep", formatting=False).content == data
+
+
+def test_deep_removes_only_redundant_suffix_and_avoids_collisions(client):
+    data = b"def f(x):\n    custom_score_value=x+1\n    return custom_score_value+2\n"
+    short = upload(client, "x.py", data, strength="deep", formatting=False).content
+    assert short == data.replace(b"custom_score_value", b"custom_score")
+    assert upload(client, "x.py", short, strength="deep", formatting=False).content == short
+    clash = data.replace(b"f(x)", b"f(x, custom_score)")
+    assert upload(client, "x.py", clash, strength="deep", formatting=False).content == clash
+
+
 def test_profiles_and_overrides(client):
     data = b"def add(a,b):\n    final_result=a+b\n    return final_result\n"
     light = upload(client, "x.py", data, strength="light").content

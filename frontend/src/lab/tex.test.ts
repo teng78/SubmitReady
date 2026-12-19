@@ -47,3 +47,19 @@ it('保留复核所需的行内测量值和公式上下文', () => {
   expect(rows[0].before).toBe(input)
   expect(rows[0].after).toBe(input.slice(2))
 })
+it('保护公式两侧的比较对象，复核读数方向但不改写公式', () => {
+  const text = '我们测得电压为 $4.9 V$，实验组测得电压为 $5.0 V$。\n电压从 $4.8\\,\\mathrm{V}$ 降至 $5.2\\,\\mathrm{V}$。'
+  const result = rewriteTex(new TextEncoder().encode(text), defaults)
+  expect(new TextDecoder().decode(result.bytes)).toBe(text)
+  expect(result.rows.find(r => r.where === '第 2 行')?.notes.join()).toContain('方向')
+})
+it('保留跨公式和跨行的直接引文，后面的正常文字仍然处理', () => {
+  const s = '记录原文为“读数正常，我们测得 $4.98 V$。”\n“下一次，\n我们记录了电流。”\n我们记录了电压。'
+  expect(decode(rewriteTex(encode(s), defaults).bytes)).toBe(s.replace('我们记录了电压。', '记录了电压。'))
+})
+it.each([
+  '对照组测得电压为 5.1 V，\n我们测得电压为 4.8 V。',
+  '我们测得电压为 4.8 V，\n对照组测得电压为 5.1 V。',
+])('跨行对比中保留测量主体 %s', s => {
+  expect(decode(rewriteTex(encode(s), defaults).bytes)).toBe(s)
+})

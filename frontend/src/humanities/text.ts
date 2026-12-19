@@ -12,7 +12,7 @@ export function rewriteText(bytes: Uint8Array, options: Options, excluded: numbe
     line++
     if (!value.trim()) return full
     const prefix = value.startsWith('\ufeff') ? '\ufeff' : ''
-    const change = review.polish(value.slice(prefix.length))
+    const change = review.polish(value.slice(prefix.length), undefined, undefined, '第 ' + line + ' 行')
     return review.record(change, '第 ' + line + ' 行') ? prefix + change.after + end : full
   })
   return review.output(text === original ? bytes : new TextEncoder().encode(text))

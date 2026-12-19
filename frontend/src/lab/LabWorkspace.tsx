@@ -26,6 +26,8 @@ export default function LabWorkspace() {
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [result, setResult] = useState<Result>()
+  const [excluded, setExcluded] = useState<number[]>([])
+  const pending = result && (excluded.length !== result.excluded.length || excluded.some(n => !result.excluded.includes(n)))
   const [error, setError] = useState('')
 
   useEffect(() => () => request.current?.abort(), [])
@@ -58,7 +60,10 @@ export default function LabWorkspace() {
     setError('')
     try {
       const response = await runReport({ file, options, excluded }, controller.signal)
-      if (!controller.signal.aborted) setResult({ ...response, url: URL.createObjectURL(response.blob) })
+      if (!controller.signal.aborted) {
+        setExcluded(response.excluded)
+        setResult({ ...response, url: URL.createObjectURL(response.blob) })
+      }
     } catch (failure) {
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : '处理失败，请重新选择文件。')
     } finally {
@@ -103,7 +108,7 @@ export default function LabWorkspace() {
             <strong>{file.name}</strong>
             <small>{sizeLabel(file.size)}{result?.changed ? ' → ' + sizeLabel(result.blob.size) : ''}</small>
             {busy ? <button type="button" className="cs-text" onClick={cancel}>取消</button>
-              : result && <LabOutcome result={result} onApply={processReport} />}
+              : result && <LabOutcome result={result} onApply={processReport} excluded={excluded} setExcluded={setExcluded} />}
           </div>}
         </div>
         {error && <div className="cs-error" role="alert"><CircleAlert />{error}</div>}
@@ -119,13 +124,14 @@ export default function LabWorkspace() {
             setOptions(next)
           }
         }} />
-        {result && file && !busy ? <a className="cs-primary" href={result.url}
+        {pending && !busy ? <button className="cs-primary" onClick={() => processReport(excluded)}>应用选择</button>
+          : result && file && !busy ? <a className="cs-primary" href={result.url}
           download={result.changed ? file.name.replace(/(\.[^.]+)$/, '-改写$1') : file.name}>
           <Download />{result.changed ? '下载报告' : '下载原件'}</a>
           : <button className="cs-primary" disabled={busy} onClick={() => processReport()}>
             {busy ? <><LoaderCircle className="cs-loading" />正在处理报告</> : <><ScanLine />开始处理</>}
           </button>}
-        <p className="cs-notice"><Info />{result ? '更改设置后需重新处理' : '按原格式导出，可逐项选择改动'}</p>
+        <p className="cs-notice"><Info />{pending ? '已保留你的选择，应用后即可下载' : result ? '更改设置后需重新处理' : '按原格式导出，可逐项选择改动'}</p>
       </section>
     </div>
   }</SiteChrome>

@@ -31,6 +31,17 @@ def send(api, name, source, rules="all", **kwargs):
     return response
 
 
+@pytest.mark.parametrize("source", ["values", "self.values", "get_values()", "global_list", "out", "item"])
+def test_collect_parameter_only(api, source):
+    src = f"def squares(values):\n    out = []\n    for item in {source}:\n        out.append(item * item)\n    return out\n"
+    result = send(api, "s.py", src, rules="collect", strength="deep").text
+    expected = (
+        "def squares(values):\n    return [item * item for item in values]\n" if source == "values" else src
+    )
+    assert result == expected
+    assert send(api, "s.py", result, rules="collect", strength="deep").text == result
+
+
 @pytest.mark.parametrize(
     ("ext", "source", "expected", "rule"),
     [

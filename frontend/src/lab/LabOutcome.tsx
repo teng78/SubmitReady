@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, FileCheck2, Info, X } from 'lucide-react'
 import type { Result } from './client'
 
-type Props = { result: Result; onApply: (excluded: number[]) => void }
+type Props = { result: Result; excluded: number[]; setExcluded: (ids: number[]) => void; onApply: (excluded: number[]) => void }
 
-function Details({ result, onApply, close }: Props & { close: () => void }) {
+function Details({ result, onApply, close, excluded, setExcluded }: Props & { close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const [excluded, setExcluded] = useState(result.excluded)
   const [filter, setFilter] = useState('all')
   useEffect(() => { ref.current?.showModal() }, [])
   const edits = result.rows.filter(r => r.after !== r.before)
@@ -37,7 +36,7 @@ function Details({ result, onApply, close }: Props & { close: () => void }) {
             </div>
             <p><span>原文</span><span>{row.before}</span></p>
             {edit && <p className="lab-after"><span>改写</span><span>{row.after}</span></p>}
-            {row.notes.map(note => <small key={note}><Info />{note}</small>)}
+            {row.notes.map(note => <small key={note} className={note.includes('方向') ? 'lab-check' : undefined}><Info />{note}</small>)}
           </article>
         })}
       </div>
@@ -53,7 +52,8 @@ function Details({ result, onApply, close }: Props & { close: () => void }) {
   </dialog>
 }
 
-export default function LabOutcome({ result, onApply }: Props) {
+export default function LabOutcome(props: Props) {
+  const { result } = props
   const [show, setShow] = useState(false)
   const count = result.rows.filter(row => row.notes.length).length
   const people = result.rows.reduce((n, row) => n + row.people, 0)
@@ -68,6 +68,6 @@ export default function LabOutcome({ result, onApply }: Props) {
     {!!people && <small>原文中发现 {people} 处第一人称</small>}
     {!result.rows.length && <small>可读正文中没有命中当前规则</small>}
     {result.warnings.map(warning => <small key={warning}>{warning}</small>)}
-    {show && <Details result={result} onApply={onApply} close={() => setShow(false)} />}
+    {show && <Details {...props} close={() => setShow(false)} />}
   </>
 }

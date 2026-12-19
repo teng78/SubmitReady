@@ -5,7 +5,7 @@ const choices = [['edit', '自动改写'], ['check', '仅标记'], ['keep', '保
 const switches = [
   ['filler', '精简套话', '去掉“综上所述”等重复引导语', Eraser],
   ['concise', '简化实验措辞', '将“对电压进行测量”改为“测量电压”', PenLine],
-  ['evidence', '标记待核实的结论', '提示缺少依据的表述，保留原句', ClipboardCheck],
+  ['evidence', '标记待核实的结论', '核对读数变化方向和结论依据', ClipboardCheck],
 ] as const
 
 type Props = { value: Options; disabled: boolean; onChange: (value: Options) => void }

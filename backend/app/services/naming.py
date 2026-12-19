@@ -121,10 +121,14 @@ def _shorten(original: bytes, deep: bool) -> bytes | None:
     if alias:
         return alias.encode()
     if deep and len(name) >= 12:
-        words = re.sub(r"([a-z])([A-Z])", r"\1_\2", name).lower().split("_")
-        if 2 <= len(words) <= 5 and all(w.isalpha() for w in words):
-            # Prefix distinguishes generated abbreviations from keywords.
-            return ("v" + "".join(w[0] for w in words)).encode()
+        # A quantity already names a value. Keep its qualifiers, case and units.
+        stem = re.fullmatch(
+            r"([a-z][A-Za-z0-9_]*(?:_score|_price|_cost|_weight|_amount|_distance|_duration))_value"
+            r"|([a-z][A-Za-z0-9]*(?:Score|Price|Cost|Weight|Amount|Distance|Duration))Value",
+            name,
+        )
+        if stem:
+            return (stem[1] or stem[2]).encode()
     return None
 
 

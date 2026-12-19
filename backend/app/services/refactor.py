@@ -213,7 +213,15 @@ def _collect(block: Node, data: bytes, shorten_range: bool) -> tuple[Node, Node,
     seq = _raw(source, data)
     if not re.fullmatch(_NAME, var) or var in {name, b"range"} or name == b"range":
         return None
-    if not re.fullmatch(rb"range\([ \t]*" + _ATOM + rb"(?:[ \t]*,[ \t]*" + _ATOM + rb"){0,2}[ \t]*\)", seq):
+    if source.type == "identifier":
+        params = block.parent.child_by_field_name("parameters") if block.parent else None
+        if (
+            not params
+            or seq in (name, var)
+            or not any(arg.type == "identifier" and _raw(arg, data) == seq for arg in params.named_children)
+        ):
+            return None
+    elif not re.fullmatch(rb"range\([ \t]*" + _ATOM + rb"(?:[ \t]*,[ \t]*" + _ATOM + rb"){0,2}[ \t]*\)", seq):
         return None
     if name in re.findall(_NAME, seq) or not re.fullmatch(rb"return\s+" + name, _raw(last, data)):
         return None

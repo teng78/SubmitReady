@@ -1,4 +1,5 @@
 import type { Change, Options } from '../lab/style'
+import { ContextReview } from './context'
 
 export type Course = 'reading' | 'party' | 'practice' | 'general'
 type Rule = [RegExp, string]
@@ -97,6 +98,7 @@ const focus: Record<Course, string> = {
 const anchors = (text: string) => text.match(/[\uE000\uE001]|[a-zA-Z0-9]+|不(?!禁|断加强)|[未无否没]|也许|或许|可能|似乎|我将|我认为/gu)?.join('|')
 
 export class HumanitiesEditor {
+  private context = new ContextReview()
   private closing: string[] = []
   private openings = new Map<string, number>()
   private references = false
@@ -136,12 +138,13 @@ export class HumanitiesEditor {
     return { masked, spans }
   }
 
-  polish(before: string, glyphs?: Set<string>): Change {
+  polish(before: string, glyphs?: Set<string>, where = '前文'): Change {
     const empty = { before, after: before, people: 0, reasons: [], notes: [] }
     if (!this.hasOpenQuote && /^\s*(?:参考文献|参考资料|引用文献|References)[：:]?\s*$/iu.test(before)) this.references = true
     if (this.references || !before.trim() || (!this.hasOpenQuote && /^\s*>/u.test(before))) return empty
     const { masked, spans } = this.shield(before)
     if (/[\uE000\uE001]/u.test(before)) return empty
+    const hints: { broad?: string; feeling?: string; plan?: string } = {}
     const notes = new Set<string>(), reasons = new Set<string>()
     const options = this.options
     const voices: string[] = masked.match(/(?<![自忘你敌])我(?:们(?!党|国|军)|(?!(?:们|国|党|军|方|校|院|系|班|省|市|县|村)))/gu) ?? []
@@ -159,7 +162,10 @@ export class HumanitiesEditor {
         const detail = masked.slice(masked.indexOf(feeling) + feeling.length)
         if (this.course === 'reading' && /再读|后来|注意到|我想|下周|原来|第一次|假如/u.test(detail))
           notes.add('“' + feeling + '”后已有具体内容。试着直接从后面的阅读细节或问题写起。')
-        else notes.add('“' + feeling + '”说的是哪一点？' + focus[this.course])
+        else {
+          hints.feeling = '“' + feeling + '”说的是哪一点？' + focus[this.course]
+          notes.add(hints.feeling)
+        }
       }
       if (/不仅.{0,38}(?:更|还|也).{0,18}(?:视野|意义|魅力|精神|力量|能力|道理)/u.test(masked))
         notes.add('“不仅……更……”并列了两层感想。各自有依据吗？可以挑最有把握的一点展开。')
@@ -168,11 +174,15 @@ export class HumanitiesEditor {
       if (this.course === 'reading' && /作者(?:显然|无疑|一定|必然)|作者的本意|作者想要(?:告诉|表达)|充分体现了/u.test(masked))
         notes.add('区分作者的原话和自己的解读。哪句话支持你对作者意图的判断？')
       if (/我(?:们)?(?:一定|决心|将|会|要|打算).{0,20}(?:实际行动|付诸行动|不断提升|严格要求自己|努力奋斗|践行|贡献.{0,5}力量|从自身做起|服务同学|知行合一)/u.test(masked))
-        notes.add(/下周|下个月|明天|(?:周|星期)[一二三四五六日天]|\d+\s*[年月日天]/u.test(masked)
-          ? '这段已有具体时间。可以直接写计划，检查前面的表态是否重复。'
-          : '核对行动计划。准备何时、为谁做哪件事？尚未发生的事请保留将来时。')
-      if (/绝大多数|所有人都|充分证明|大家一致认为|毫无疑问|必然导致|唯一的正确|普遍认为|据(?:有关|相关)?(?:数据|统计|报道|调查)(?:显示|表明)?/u.test(masked))
-        notes.add(this.course === 'practice' ? '这里的判断适用于哪些人？核对调查人数、样本范围和记录日期。' : '请核对判断的依据和适用范围。引用他人的观点时可补充出处。')
+        if (/下周|下个月|明天|(?:周|星期)[一二三四五六日天]|\d+\s*[年月日天]/u.test(masked)) notes.add('这段已有具体时间。可以直接写计划，检查前面的表态是否重复。')
+        else {
+          hints.plan = '核对行动计划。准备何时、为谁做哪件事？尚未发生的事请保留将来时。'
+          notes.add(hints.plan)
+        }
+      if (/(?<!并非|不是|没有|未能|不能|不足以)(?:绝大多数|所有人都|充分证明|大家一致(?:认为|支持)|大家都认为|受访者一致认为|全体受访者认为|毫无疑问|必然导致|唯一的正确|普遍认为|据(?:有关|相关)?(?:数据|统计|报道|调查)(?:显示|表明)?)/u.test(masked)) {
+        hints.broad = this.course === 'practice' ? '这里的判断适用于哪些人？核对调查人数、样本范围和记录日期。' : '请核对判断的依据和适用范围。引用他人的观点时可补充出处。'
+        notes.add(hints.broad)
+      }
       if (/作为.{0,4}(?:AI|语言模型)|希望.{0,8}对你有所帮助|以下是.{0,15}(?:心得|报告|读后感)|如有(?:任何|其他)问题/u.test(masked))
         notes.add('这一句像对话回复，请确认是否属于报告正文。')
     }
@@ -201,6 +211,8 @@ export class HumanitiesEditor {
     }
     let index = 0
     const after = indent + text.replace(/[\uE000\uE001]/gu, () => spans[index++])
-    return { before, after, people: voices.length, reasons: [...reasons], notes: [...notes] }
+    const change = { before, after, people: voices.length, reasons: [...reasons], notes: [...notes] }
+    if (options.evidence) this.context.observe(masked, where, this.course, change, hints)
+    return change
   }
 }

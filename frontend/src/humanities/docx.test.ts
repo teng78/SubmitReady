@@ -28,6 +28,21 @@ function readDocument(bytes: Uint8Array) {
   return new DOMParser().parseFromString(strFromU8(unzipSync(bytes)['word/document.xml']), 'application/xml')
 }
 
+it('Word 校对保留有冲突的原句，确认建议后写回并重判', () => {
+  const first = '访谈了20位同学，其中14人支持调整排班，6人反对。'
+  const last = '总而言之，大家一致认为应该调整排班。'
+  const input = fixture([first, last].map(line => '<w:p><w:r><w:t>' + line + '</w:t></w:r></w:p>').join(''))
+  const options: Options = { ...reading, course: 'practice' }
+  const out = rewriteDocx(input, options)
+  expect(out.bytes).toBe(input)
+  expect(out.rows[0].insight?.where).toBe('第 1 段')
+  const suggestion = out.rows[0].insight?.suggestion
+  expect(suggestion).toContain('14 人支持调整排班')
+  const edited = rewriteDocx(input, { ...options, edits: { 0: suggestion! } })
+  expect(readDocument(edited.bytes).documentElement.textContent).toBe(first + suggestion)
+  expect(edited.rows[0].notes).toHaveLength(0)
+})
+
 it('跨文本节点识别套话，保留下划线、加粗、书名、表格和其他文档部件', () => {
   const heading = '<w:p><w:pPr><w:pStyle w:val="14"/></w:pPr><w:r><w:t>综上所述，标题</w:t></w:r></w:p>'
   const body = '<w:p><w:r><w:t>综上</w:t></w:r><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>所述，我喜欢</w:t></w:r>' +

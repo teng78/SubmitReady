@@ -197,7 +197,7 @@ function rewriteBody(body: Element, ns: string, styles: Set<string>, review: Rev
       const before = parts.join('')
       if (!before.trim()) return
       foundText = true
-      const change = review.polish(before)
+      const change = review.polish(before, undefined, undefined, '第 ' + paragraph + ' 段')
       if (!review.record(change, '第 ' + paragraph + ' 段')) return
       check(!/[\r\n\t]/.test(change.after) && !change.after.includes('\0'), '段内修改不能包含换行符或制表符。')
       const replacements = distribute(parts, change.after)

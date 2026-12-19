@@ -1,4 +1,6 @@
 import { HumanitiesEditor, type Course } from '../humanities/prose'
+import type { Insight } from '../humanities/context'
+import { assertsCertainty, inspectLine, QuoteGuard, type LineContext } from './evidence'
 
 export type Options = {
   person: 'edit' | 'check' | 'keep'
@@ -8,6 +10,7 @@ export type Options = {
   course?: Course
   protectedTerms?: string[]
   edits?: Record<number, string>
+  adopted?: number[]
 }
 
 export const defaults: Options = { person: 'edit', filler: true, concise: true, evidence: true }
@@ -18,6 +21,8 @@ export type Change = {
   people: number
   reasons: string[]
   notes: string[]
+  insight?: Insight
+  withdrawn?: boolean
 }
 export type Row = Change & { id: number; where: string }
 export type Output = { bytes: Uint8Array; rows: Row[]; warnings: string[] }
@@ -45,7 +50,7 @@ const conciseRules: Rule[] = [
   [/(?:经过|通过)(?:上述|以上)?分析可以得出(?:如下|以下)?结论[，,]/gu, '分析表明，'],
   [/(?:由|从)(图|表|式)([ \d.一二三四五六七八九十（）()~-]{1,16})(?:中)?可以(?:清楚|清晰|明显|直观)?地?看出/gu, '由$1$2可见'],
   [/(?:从|由)(实验数据|实验结果|测量结果|仿真结果|测试结果|波形图|图中|表中|上图|上表)(?:中)?(?:可|可以)(?:清楚|清晰|明显|直观)?地?(?:观察到|看出|看到|发现)/gu, '由$1可见'],
-  [/对([A-Za-z0-9\u4e00-\u9fa5]{0,12}(?:电压|电流|电阻|温度|频率|周期|增益|幅值|相位|波形|数据|结果|信号|参数|电路|模型|误差|系统|特性|曲线|样品|样本|性能|响应|功率|转速|位移|速度|质量|长度|压力|时间常数|传感器|示波器))进行(了?)(测量|分析|记录|观察|比较|对比|绘制|仿真|测试|验证|计算|处理|拟合|采集|校准|标定|调试|检查)(?=[，。；：、\s]|$)/gu, '$3$2$1'],
+  [/(?<=^|[。！？：、；，,\s]|请勿|需要|可以|能够|应当|先|再|随后|依次|分别|我们|本组|示波器|万用表|仪|传感器)对(?!照|比|应|称|象|于)((?:(?!使用|采用|通过|进行|针对)[A-Za-z0-9\u4e00-\u9fa5]){0,12}(?:电压|电流|电阻|温度|频率|周期|增益|幅值|相位|波形|数据|结果|信号|参数|电路|模型|误差|系统|特性|曲线|样品|样本|性能|响应|功率|转速|位移|速度|质量|长度|压力|时间常数|传感器|示波器))进行(了?)(测量|分析|记录|观察|比较|对比|绘制|仿真|测试|验证|计算|处理|拟合|采集|校准|标定|调试|检查)(?=[，。；：、\s]|$)/gu, '$3$2$1'],
   [/(?:利用|使用)([^。；，、\s]{1,12}(?:表|仪|示波器|传感器))来(?=测量|记录|观察|采集|读取|测试|检查)/gu, '用$1'],
   [/(?:所得到的|所获得的)(数据|结果|波形|曲线|读数|参数|图像)/gu, '得到的$1'],
   [/(实验|测量|计算|仿真)(所得到的|得到的)(结果|数据|波形|曲线)/gu, '$1$3'],
@@ -66,10 +71,11 @@ const personRules: Rule[] = [
 ]
 const person = /(?<![自忘无])我(?:们|(?![国校院系方党司省市军厂站]))|本人|笔者|本小组|本组(?!数据|实验数据|样本|参数|结果|试验数据)/gu
 
-export function polish(before: string, options: Options, glyphs?: Set<string>): Change {
+export function polish(before: string, options: Options, glyphs?: Set<string>, context?: LineContext): Change {
   if (options.course) return new HumanitiesEditor(options, options.course).polish(before, glyphs)
+  const scope = context ?? inspectLine(before, options.evidence)
   const reasons = new Set<string>()
-  const notes = new Set<string>()
+  const notes = new Set<string>(scope.notes)
   let people = 0
   function prose(text: string) {
     const indent = text.match(/^[ \t\u3000]+/)?.[0] ?? ''
@@ -93,13 +99,15 @@ export function polish(before: string, options: Options, glyphs?: Set<string>): 
       apply(fillerRules, '套话')
       if (text !== original) apply(fillerRules, '套话')
     }
-    if (options.person === 'edit') apply(personRules, '第一人称')
+    if (options.person === 'edit' && !scope.keepSpeaker) apply(personRules, '第一人称')
     if (options.concise) apply(conciseRules, '实验措辞')
-    if (options.person !== 'keep' && text.match(person)) notes.add('含第一人称，请按课程要求核对人称和分工。')
+    if (options.person !== 'keep' && text.match(person)) notes.add(scope.keepSpeaker
+      ? '这里有不同的操作主体，已保留人称，以免混淆分工或读数归属。'
+      : '含第一人称，请按课程要求核对人称和分工。')
     if (options.evidence) {
       if (/受益匪浅|获益良多|收获颇丰|深刻(?:地)?(?:理解|认识|体会|感受)|加深了.{0,14}理解|奠定了.{0,10}基础|具有.{0,6}意义|动手能力|理论与实践相结合|理论联系实际|起着.{0,8}作用/.test(original))
         notes.add('总结较笼统，可结合实际读数、异常现象或调试步骤说明。')
-      if (/充分证明|完美(?:符合|吻合|验证)|完全(?:一致|吻合|消除|正确)|绝对(?:可靠|准确|正确)|毫无误差|无可辩驳|必然是|误差(?:很小|极小|可忽略)|效果显著/.test(original))
+      if (assertsCertainty(original))
         notes.add('请对照误差范围、仪器精度或重复测量结果，核实结论强度。')
       if (/作为.{0,5}(?:AI|语言模型)|希望.{0,6}对.{0,4}有所帮助|以下是.{0,16}实验报告|如有(?:任何|其他)问题/.test(original))
         notes.add('可能含有对话式说明，请确认是否属于正文。')
@@ -107,7 +115,7 @@ export function polish(before: string, options: Options, glyphs?: Set<string>): 
     return indent + text
   }
   // Keep quoted source material intact.
-  const after = before.split(/(“[^“”]*”|「[^「」]*」|‘[^‘’]*’|"[^"]*"|《[^《》]*》)/gu)
+  const after = before.split(/(“[^“”]*”|「[^「」]*」|『[^『』]*』|‘[^‘’]*’|"[^"]*"|《[^《》]*》)/gu)
     .map((part, index) => index % 2 ? part : prose(part)).join('')
   return { before, after, people, reasons: [...reasons], notes: [...notes] }
 }
@@ -116,33 +124,70 @@ export class Review {
   rows: Row[] = []
   warnings: string[] = []
   private excluded: Set<number>
+  private adopted: Set<number>
   private editor?: HumanitiesEditor
+  private verifier?: HumanitiesEditor
+  private quotes = new QuoteGuard()
   constructor(readonly options: Options, excluded: number[] = []) {
     this.excluded = new Set(excluded)
+    this.adopted = new Set(options.adopted)
     if (options.course) this.editor = new HumanitiesEditor(options, options.course)
+    if (options.course && options.edits && Object.keys(options.edits).length)
+      this.verifier = new HumanitiesEditor(options, options.course)
   }
 
-  polish(text: string, glyphs?: Set<string>) {
-    return this.editor ? this.editor.polish(text, glyphs) : polish(text, this.options, glyphs)
+  polish(text: string, glyphs?: Set<string>, context?: LineContext, where?: string) {
+    if (this.editor) return this.editor.polish(text, glyphs, where)
+    if (this.quotes.spansBoundary(text)) return { before: text, after: text, people: 0, reasons: [], notes: [] }
+    return polish(text, this.options, glyphs, context)
   }
 
   record(change: Change, where: string) {
-    if (change.before === change.after && !change.notes.length && (!change.people || this.editor)) return false
+    if (change.before === change.after && !change.notes.length && !change.insight && (!change.people || this.editor)) {
+      const fresh = this.verifier?.polish(change.before, undefined, where)
+      if (fresh?.notes.length && this.warnings.length < 50) this.warnings.push(where + ' · ' + fresh.notes.join(' '))
+      return false
+    }
     if (this.rows.length >= 3000) throw new Error('改写或复核项超过 3000 处，请按章节拆分报告。')
     const id = this.rows.length
     // Assign ids from the original analysis, before applying any author edits.
     const custom = this.editor && !this.excluded.has(id) ? this.options.edits?.[id] : undefined
-    if (custom !== undefined) {
-      if (!custom.trim() || /[\r\n]/u.test(custom) || custom.includes('\0')) throw new Error('每处修改请保留一段有效文字。')
+    if (custom !== undefined && (!custom.trim() || /[\r\n]/u.test(custom) || custom.includes('\0')))
+      throw new Error('每处修改请保留一段有效文字。')
+
+    // Re-evaluate each original claim against the author's current evidence, not
+    // against a conclusion generated from a previous version of that evidence.
+    const accepted = custom !== undefined && this.adopted.has(id)
+    const manual = custom !== undefined && !accepted
+    const verified = this.verifier?.polish(manual ? custom : change.before, undefined, where)
+    const current = verified?.insight
+    const stale = accepted && custom !== current?.suggestion && custom !== current?.summary
+    const unsafe = !manual && !accepted && verified &&
+      change.before !== change.after && change.after !== verified.after
+    if (stale || unsafe) {
+      change.after = change.before
+      change.reasons = []
+      change.withdrawn = true
+      this.warnings.push(where + ' · 上下文已变化，已撤回原建议并保留原句。请重新核对。')
+    } else if (custom !== undefined) {
       change.after = custom
-      change.reasons = [...change.reasons, '手动修改']
+      change.reasons = [accepted ? '按记录修改' : '手动修改']
+      if (accepted && verified) {
+        verified.insight = undefined
+        verified.notes = []
+      }
     }
-    this.rows.push({ ...change, id, where })
+    // Keep object identity so a later paragraph can complete a pending plan.
+    this.rows.push(Object.assign(verified ?? change, {
+      id, where, before: change.before, after: change.after, reasons: change.reasons,
+      withdrawn: change.withdrawn,
+    }))
     return change.before !== change.after && !this.excluded.has(id)
   }
 
   output(bytes: Uint8Array): Output {
-    if (this.editor?.hasOpenQuote) this.warnings.push('有引号或书名号未闭合，后续文字已按引文保留。')
+    if ((this.verifier ?? this.editor)?.hasOpenQuote || this.quotes.open)
+      this.warnings.push('有引号或书名号未闭合，请核对引文范围。')
     return { bytes, rows: this.rows, warnings: this.warnings }
   }
 }

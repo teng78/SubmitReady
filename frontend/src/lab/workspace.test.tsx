@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -47,7 +47,11 @@ it('独立报告工作区接收报告，检查、取消单项改写、导出同�
   await userEvent.click(screen.getByRole('button', { name: '查看改动' }))
   expect(screen.getByText('测得电压为 4.98 V。')).toBeVisible()
   await userEvent.click(screen.getAllByRole('checkbox')[0])
-  await userEvent.click(screen.getByRole('button', { name: '应用选择' }))
+  await userEvent.click(screen.getByRole('button', { name: '关闭' }))
+  expect(screen.queryByRole('link', { name: '下载报告' })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: '查看改动' }))
+  expect(screen.getAllByRole('checkbox')[0]).not.toBeChecked()
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '应用选择' }))
   expect(worker.postMessage).toHaveBeenCalledWith({ file, options: defaults, excluded: [0] })
   act(() => worker.onmessage?.({ data: rewriteTex(bytes, defaults, [0]) }))
   expect(await screen.findByText(/已改写 1 处/)).toBeVisible()

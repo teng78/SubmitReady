@@ -51,7 +51,7 @@ export default function Humanities() {
     setError('')
   }
 
-  async function process(excluded: number[] = [], edits: Record<number, string> = {}) {
+  async function process(excluded: number[] = [], edits: Record<number, string> = {}, adopted: number[] = []) {
     if (busy) return
     const source = draft?.file ?? (paste ? new File([text], current.label + '.txt', { type: 'text/plain' }) : file)
     if (!source || (paste && !text.trim())) {
@@ -66,11 +66,12 @@ export default function Humanities() {
     setError('')
     setBusy(true)
     try {
-      const data = await runWriting({ file: source, options: { ...options, course, protectedTerms, edits }, excluded }, task.signal)
+      const data = await runWriting({ file: source, options: { ...options, course, protectedTerms, edits, adopted }, excluded }, task.signal)
       if (task.signal.aborted) return
       const result = { ...data, url: URL.createObjectURL(data.blob) }
       setDraft({ file: source, proposals: draft?.proposals ?? result.rows, result })
-      if (!draft) document.getElementById('workspace')?.scrollIntoView?.({ block: 'start' })
+      if (!draft) document.querySelector('.cs-header')?.scrollIntoView?.({ block: 'start' })
+      return result.rows.filter(r => r.withdrawn).map(r => r.id)
     } catch (err) {
       if (!task.signal.aborted) setError(err instanceof Error ? err.message : '无法处理这份文件，请检查后重试。')
     } finally {
@@ -79,7 +80,7 @@ export default function Humanities() {
   }
   const cancel = () => { controller.current?.abort(); controller.current = null; setBusy(false) }
 
-  return <SiteChrome humanities>{() => draft
+  return <SiteChrome humanities reviewing={!!draft}>{() => draft
     ? <Proof {...draft} personalText={personalText} busy={busy} error={error} onApply={process} onCancel={cancel}
         onBack={() => { setDraft(undefined); setError('') }} />
     : <section className="arts-desk" aria-label="文科报告工作区">

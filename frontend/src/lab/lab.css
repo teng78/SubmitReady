@@ -47,6 +47,8 @@
 .lab-skipped .lab-after { color: var(--cs-muted); text-decoration: line-through; }
 .lab-list article small { display: flex; align-items: flex-start; text-align: left; gap: 6px; font-size: 13px; margin-top: 8px; color: var(--cs-muted); }
 .lab-list small .lucide { width: 15px; height: 15px; margin-top: 2px; color: var(--cs-blue); }
+.lab-list article .lab-check { background: color-mix(in srgb, #e4aa41 14%, var(--cs-card)); color: var(--cs-ink); padding: 10px; border-radius: 8px; }
+.lab-list article .lab-check .lucide { color: currentColor; }
 .lab-dialog .cs-rule-actions { border-top: 1px solid var(--cs-stroke); padding-top: 16px; }
 .lab-dialog .cs-rule-actions .cs-primary { min-height: 40px; }
 .cs-drop .lab-dialog .cs-text { margin-top: 0; }

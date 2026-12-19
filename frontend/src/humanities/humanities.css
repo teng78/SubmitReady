@@ -126,6 +126,37 @@
 .arts-edit { justify-content: flex-end; margin-top: 7px; gap: 18px; }
 .arts-edit .cs-text:last-child { color: var(--cs-blue); }
 
+.arts .cs-review-title { padding: 28px 0 24px; }
+.arts .cs-review-title h1 { font-size: 32px; letter-spacing: .01em; }
+.arts .cs-review-title em svg { display: none; }
+.arts-row { scroll-margin-top: 120px; }
+.arts-loc strong { display: inline-flex; gap: 7px; align-items: center; font-size: 17px; color: var(--cs-blue); margin-right: 10px; }
+.arts-loc b { font-weight: 570; }
+.arts .arts-row[data-review="conflict"] .arts-loc strong { color: #984717; }
+.arts[data-theme="dark"] .arts-row[data-review="conflict"] .arts-loc strong { color: #ffc78d; }
+.arts-evidence {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; padding: 13px 18px;
+  background: var(--cs-tint); border-radius: 10px; line-height: 1.7; overflow-wrap: anywhere;
+}
+.arts-evidence { margin-bottom: 12px; }
+.arts-evidence p { flex: 1 1 250px; min-width: 0; }
+.arts-evidence small, .arts-proposal small { color: var(--cs-blue); font-weight: 620; font-size: 13px; }
+.arts-row[data-review="conflict"] .arts-evidence { background: color-mix(in srgb, #eca24e 14%, var(--cs-card)); }
+.arts-row[data-review="conflict"] .arts-evidence small { color: inherit; }
+.arts-compare .arts-proposal { background: var(--cs-tint); }
+.arts-variants { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px; margin: -5px 0 7px; }
+.arts-variants small { margin: 0; }
+.arts-variants div { display: flex; align-items: center; gap: 4px; }
+.arts-variants button { font-size: 13px; min-height: 30px; padding-inline: 9px; border-radius: 6px; color: var(--cs-muted); }
+.arts-variants button[aria-pressed="true"] { color: var(--cs-blue); font-weight: 650; background: var(--cs-card); box-shadow: 0 1px 3px #134b4320; }
+.arts-variants button:hover { color: var(--cs-blue); }
+.arts-adopt { display: flex; align-items: center; gap: 6px; padding: 9px 15px; background: #106f60; color: #fff; border-radius: 8px; font-size: 14px; font-weight: 600; }
+.arts-adopt:hover { background: #095449; }
+.arts-bulk button { min-height: 36px; }
+.arts-advice { line-height: 1.7; }
+.arts-compare textarea { padding: 8px 10px; border-radius: 6px; }
+.arts-compare mark { box-decoration-break: clone; }
+
 @media (max-width: 900px) {
   .arts-desk { grid-template-columns: 100%; }
   .arts-source { border: none; padding-bottom: 22px; }
@@ -136,6 +167,22 @@
   .arts-compare { grid-template-columns: 100%; gap: 8px; }
 }
 @media (max-width: 540px) {
+  .arts .cs-review-title { padding: 17px 0 14px; }
+  .arts .cs-review-title h1 { font-size: 23px; }
+  .arts-loc strong { width: 100%; font-size: 16px; }
+  .arts-evidence, .arts-proposal { padding: 12px; gap: 6px; font-size: 14px; }
+  .arts-proposal p { font-size: 16px; }
+  .arts-variants { margin-top: 0; }
+  .arts-variants button { min-height: 36px; padding-inline: 7px; }
+  .arts-adopt { justify-content: center; min-height: 42px; margin-top: 6px; }
+  .arts-edit { flex-wrap: wrap; gap: 6px 14px; }
+  .arts-edit .cs-text, .arts-loc label { min-height: 38px; }
+  .arts-loc { margin-bottom: 8px; }
+  .arts-bulk { flex-wrap: wrap; }
+  .arts-row { padding: 15px 0; }
+  .arts-status { margin-bottom: 6px; }
+  .arts-status > div { min-width: 55%; }
+  .arts-status .cs-text { min-height: 36px; }
   .arts .cs-title { padding: 24px 0 22px; }
   .arts .cs-title h1 { font-size: clamp(28px, 8.4vw, 38px); }
   .arts .cs-title p { margin-top: 12px; font-size: 13px; }
